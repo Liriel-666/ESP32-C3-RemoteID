@@ -28,7 +28,7 @@
 // ---- Einstellungen ----
 const char OPERATOR_ID[] = "";             // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
 const char REMOTE_ID_ID[] = "";             // Absichtlich leer; keine ANSI/CTA-Seriennummer
-const char CONFIG_AP_SSID[] = "RemoteID-C3-M10";
+const char CONFIG_AP_SSID[] = "Remote ID EU ESP32 M10";
 const char WIFI_AP_PASSWORD[] = "AENDERN123"; // Vor dem Upload individuell aendern (mind. 8 Zeichen)
 const int GPS_RX_PIN = 20;
 const int GPS_TX_PIN = 21;                 // GPIO21 (TX) -> M10 RX, derzeit ungenutzt
