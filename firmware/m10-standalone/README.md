@@ -36,7 +36,9 @@ Danach in der Arduino IDE **Überprüfen** und anschließend **Hochladen** ausw�
 
 UART: 9600 Baud als Sketch-Standard; tatsächliche GPS-Konfiguration prüfen. GPIO21 ist initialisiert, sendet aktuell aber keine Konfigurationsbefehle. Es besteht keine Verbindung zum DJI-Flugcontroller.
 
-Datum und UTC-Zeit stammen aus NMEA (typischerweise RMC). Geschwindigkeit und Kurs müssen aktuell vorliegen. Die geodätische Höhe wird aus GGA-MSL-Höhe plus GGA-Geoidseparation berechnet. Ohne aktuelle Geoidseparation wird keine Location-Nachricht gesendet.
+Für eine Location-Nachricht müssen Position, Höhe, GGA-Fixqualität, Satellitenzahl und Geoidseparation aktuell und gültig sein. Die geodätische Höhe wird aus GGA-MSL-Höhe plus GGA-Geoidseparation berechnet. Ohne aktuelle Geoidseparation wird keine Location-Nachricht gesendet.
+
+Datum und UTC-Zeit stammen aus NMEA (typischerweise RMC) und sind optional. Ohne gültige UTC-Zeit wird der Zeitstempel als unbekannt codiert. Geschwindigkeit und Kurs sind ebenfalls optional: Wenn sie fehlen oder veraltet sind, werden die OpenDroneID-Unbekanntwerte übertragen; sie verhindern die Location-Nachricht nicht.
 
 ## BLE
 
