@@ -9,7 +9,7 @@
 Zwei getrennte ESP32-C3-Prototypen zur experimentellen Erprobung von Direct Remote ID:
 
 - **FC/MAVLink**: GPS-Daten vom Betaflight-Flight-Controller.
-- **M10 Standalone**: GPS-Daten direkt von einem u-blox-M10-Empfänger.
+- **M10 Standalone**: GPS-Daten direkt von einem u-blox-M10-Empfänger; keine Verbindung zum DJI-Flugcontroller.
 
 ## Projektstatus und klare Abgrenzung
 
@@ -17,17 +17,40 @@ Zwei getrennte ESP32-C3-Prototypen zur experimentellen Erprobung von Direct Remo
 - Keine EU-Konformitätsbewertung, keine EU-Konformitätserklärung und keine CE-Kennzeichnung für dieses Projekt.
 - Keine Behauptung, dass die Firmware die Delegierte Verordnung (EU) 2019/945, die Durchführungsverordnung (EU) 2019/947 oder andere Vorschriften vollständig erfüllt.
 - Ein technisch dekodierbares OpenDroneID-BLE-Signal ist kein Nachweis für Zertifizierung oder Konformität.
-- Firmware und Dokumentation sind kein Nachweis einer Zulassung oder Konformität.
+- Die Firmware und die Dokumentation dürfen nicht als Nachweis einer Zulassung oder Konformität verwendet werden.
 - Vor einem realen Einsatz sind Hardware, Funkparameter, Protokollfelder und rechtliche Anforderungen unabhängig zu prüfen.
+
+## Funkarchitektur
+
+Die Firmware richtet zwei nicht verbindbare Advertising-Sets ein, die dieselbe OpenDroneID-Nachricht senden:
+
+1. **BLE Legacy 1M** – für möglichst breite Empfangskompatibilität mit Smartphones und üblichen BLE-Scan-Apps.
+2. **BLE Extended Advertising mit Coded PHY** – zusätzlicher Empfangsweg für Geräte, die Extended Advertising und Coded PHY unterstützen.
+
+Die Coded-PHY-Auswahl wird über die NimBLE-API als PHY-Auswahl konfiguriert. Eine gesonderte Auswahl bzw. verlässliche Bestätigung von S=8 ist über diese öffentliche API nicht vorgesehen; die tatsächlich verwendete Codierung muss mit geeigneter Empfangstechnik geprüft werden. Smartphones und Apps unterstützen diesen Empfangsweg nicht durchgehend. Die Reichweite hängt von Antenne, Modul, Einbaulage, Sendeleistung, Empfänger und Umgebung ab; eine Reichweite wird nicht zugesichert.
+
+Die aktuelle Sendeleistung bleibt bei 9 dBm. Eine Erhöhung ist erst nach Prüfung des konkreten ESP32-C3-Moduls, Antennengewinns und der zulässigen abgestrahlten Leistung sinnvoll.
 
 ## Repository-Struktur
 
 ```
 firmware/
   fc-mavlink/
+    CMakeLists.txt
+    sdkconfig.defaults
+    main/
+      CMakeLists.txt
+      idf_component.yml
+      main.cpp
     remoteid_fc_mavlink.ino
     README.md
   m10-standalone/
+    CMakeLists.txt
+    sdkconfig.defaults
+    main/
+      CMakeLists.txt
+      idf_component.yml
+      main.cpp
     remoteid_m10_standalone.ino
     README.md
 docs/
@@ -39,15 +62,34 @@ README.md
 ## Firmware-Varianten
 
 ### FC / MAVLink
-[Sketch und Hinweise](firmware/fc-mavlink/README.md)
+[Sketch, Build und Anschluss](firmware/fc-mavlink/README.md)
 
 ### M10 Standalone
-[Sketch und Hinweise](firmware/m10-standalone/README.md)
+[Sketch, Build und Anschluss](firmware/m10-standalone/README.md)
 
-## Dokumentation
+## Build-System und Bibliotheken
 
-- [Hardware und Anschluss](docs/hardware-and-wiring.md)
-- [Protokollstand und bekannte Grenzen](docs/protocol-and-limitations.md)
+Die Projekte werden nicht mehr mit dem Arduino-CLI-Workflow gebaut, sondern mit **ESP-IDF 5.5.2 und Arduino-ESP32 als IDF-Komponente**. Die Arduino-Sketches bleiben weitgehend Arduino-Code.
+
+- Arduino-ESP32-Komponente: 3.3.7
+- BLE: `h2zero/esp-nimble-cpp` 2.6.0; die bisherige Arduino-Bibliothek NimBLE-Arduino wird in diesem Build nicht verwendet.
+- M10-GPS: `cinderblocks/esp_tinygpsplusplus` 1.1.1.
+- ESP-IDF-Komponenten werden über `idf_component.yml` aufgelöst.
+
+Build je Variante aus deren Projektordner (nach Installation/Aktivierung von ESP-IDF 5.5.2):
+
+```sh
+idf.py set-target esp32c3
+idf.py build
+```
+
+Flashen und seriellen Monitor starten:
+
+```sh
+idf.py -p PORT flash monitor
+```
+
+`PORT` durch den tatsächlichen seriellen Port ersetzen. Die GitHub-Actions bauen beide Varianten separat.
 
 ## Betreiber- und Gerätekennungen
 
@@ -55,18 +97,8 @@ Die Felder für Betreiber-ID und interne Gerätekennung bleiben in den Sketches 
 
 ## Umfang der übertragenen Daten
 
-Der vorgesehene Funkumfang beschränkt sich auf OpenDroneID-Nachrichten. Es sollen keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Akkustand, Satellitenzahl oder GPS-Qualitätswerte übertragen werden. Die Kennungsfelder bleiben bis zur bewussten Konfiguration leer.
-
-## Funkreichweite und Smartphone-Kompatibilität
-
-Der aktuelle Stand verwendet BLE-Advertising. Die tatsächliche Reichweite hängt unter anderem von Antenne, Einbaulage, Sendeleistung, Empfänger und Umgebung ab; es wird keine bestimmte Reichweite zugesichert.
-
-Als geplante, noch nicht implementierte Erweiterung ist ein Dual-Broadcast vorgesehen:
-- bisheriges BLE-Legacy-Advertising als möglichst breit kompatibler Empfangsweg für Smartphones;
-- zusätzliches BLE-Extended-Advertising mit Coded PHY (S=8), sofern Controller, Build-Konfiguration, NimBLE-Version und Empfänger dies unterstützen.
-
-**Diese Langstrecken-Erweiterung ist in der aktuellen Firmware auf `main` noch nicht umgesetzt oder getestet.** Coded PHY ist nicht mit jedem Smartphone bzw. jeder Scan-App empfangbar. Die parallele Ausstrahlung und die reale Reichweite müssen erst gebaut, auf Hardware geprüft und mit verschiedenen Smartphones getestet werden. Eine externe 2,4-GHz-Antenne erfordert ein dafür vorgesehenes ESP32-C3-Modul bzw. HF-Layout und eine Prüfung der zulässigen Funkleistung einschließlich Antennengewinn.
+Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Akkustand, Satellitenzahl oder GPS-Qualitätswerte übertragen. Der Funkumfang beschränkt sich auf OpenDroneID-Nachrichten. Die Kennungsfelder bleiben bis zur bewussten Konfiguration leer.
 
 ## Build- und Teststatus
 
-Ein erfolgreicher Build beider Firmware-Varianten sowie eine unabhängige Prüfung der ausgesendeten OpenDroneID-Nachrichten und der Funkreichweite sind für den Stand auf `main` nicht als bestanden dokumentiert. Geplante Funktionen dürfen nicht als bereits implementiert oder getestet verstanden werden.
+Die Build-Konfiguration und die Dual-Advertising-Implementierung sind im Entwicklungszweig vorbereitet. Ein erfolgreicher ESP-IDF-Build, ein Hardwaretest beider Advertising-Sets, ein Empfangstest mit mehreren Smartphones sowie eine unabhängige Prüfung der ausgesendeten OpenDroneID-Nachrichten sind noch nicht als bestanden dokumentiert. Das Projekt bleibt experimentell und nicht zertifiziert.
