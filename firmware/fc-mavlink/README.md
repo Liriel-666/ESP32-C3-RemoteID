@@ -1,5 +1,9 @@
 # FC / Betaflight MAVLink
 
+> **EXPERIMENTELL — NICHT ZERTIFIZIERT**
+>
+> Dieser Sketch ist ausschließlich experimentelle Entwicklungssoftware. Er ist kein zertifiziertes, zugelassenes oder als EU-konform bewertetes Remote-ID-System. Für dieses Projekt liegen keine Konformitätsbewertung, EU-Konformitätserklärung oder CE-Kennzeichnung vor. Weder der Sketch noch seine BLE-Aussendungen dürfen als Nachweis einer Zertifizierung, Zulassung oder rechtlichen Konformität dargestellt oder verwendet werden. Ein empfangbares/dekodierbares OpenDroneID-Signal beweist keine Zertifizierung. Verwendung und Prüfung erfolgen eigenverantwortlich.
+
 Sketch: `remoteid_fc_mavlink.ino`
 
 - ESP32-C3 empfängt MAVLink von Betaflight.
@@ -16,4 +20,4 @@ Konfiguration und Telemetrieausgabe müssen zur verwendeten Betaflight-Version u
 
 Bibliothek: NimBLE-Arduino 2.x.
 
-Der Sketch ist ein Prototyp. Build, Parser, GNSS-Datenalter, Höhenbezug, Zeitbasis, BLE-Transport und jedes OpenDroneID-Feld müssen vor Nutzung getestet werden.
+Der Sketch ist ein Prototyp. Build, Parser, GNSS-Datenalter, Höhenbezug, Zeitbasis, BLE-Transport und jedes OpenDroneID-Feld müssen vor Nutzung getestet werden. Es wird keine Aussage über Zertifizierung oder EU-Konformität getroffen.
