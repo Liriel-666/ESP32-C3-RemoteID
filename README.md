@@ -47,6 +47,12 @@ Boardauswahl: **ESP32C3 Dev Module**. USB CDC On Boot: **Enabled**.
 
 Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `RemoteID-C3-FC` (FC-Version) und `RemoteID-C3-M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.4.1** öffnen.
 
+### Vorschau des Webmenüs
+
+![Vorschau des kompakten Remote-ID-Konfigurationsmenüs](docs/assets/config-menu.svg)
+
+Die Vorschau zeigt die gemeinsame Grundansicht mit beiden ID-Feldern und dem Schalter für die optionale Systemnachricht. Der Schalter ist nur für tatsächlich optionale Nachrichten gedacht; GPS, Location und notwendige Kennungsnachrichten bleiben aktiv.
+
 - Ohne verbundenes WLAN-Gerät schaltet sich der Hotspot nach drei Minuten ab.
 - Sobald mindestens ein Gerät verbunden ist, bleibt der Hotspot aktiv.
 - Wird die Verbindung des letzten Geräts getrennt, wird der Hotspot sofort und ohne Nachfrist abgeschaltet.
@@ -88,10 +94,6 @@ Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Ak
 
 ## Build- und Teststatus
 
-Der GitHub-Actions-Lauf [#85](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52584030051) auf `main` ist erfolgreich abgeschlossen:
+Der aktuelle GitHub-Actions-Lauf [#87](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587543726) für den Menü-Stand auf `main` wird ausgeführt. Die Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests sind bereits erfolgreich; die Arduino-Kompilierung beider Firmwarevarianten ist noch nicht abgeschlossen.
 
-- FC/MAVLink: Arduino-Compile erfolgreich.
-- M10 Standalone: Arduino-Compile erfolgreich.
-- BLE-Monitor: Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests erfolgreich.
-
-Das bestätigt die Kompilierbarkeit mit den im Workflow installierten Bibliotheken und die automatisierten Python-Tests. Es ist **kein Hardwaretest** und kein Nachweis für korrekte GPS-Daten im Einbauzustand, tatsächliche Funkübertragung, Reichweite, Zertifizierung oder EU-Konformität.
+Der vorherige Stand [#86](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52585678667) wurde erfolgreich kompiliert. Ein erfolgreicher Build des neuen Menü-Stands wird erst nach Abschluss von Lauf #87 bestätigt. Auch ein erfolgreicher Compile ist **kein Hardwaretest** und kein Nachweis für korrekte GPS-Daten im Einbauzustand, tatsächliche Funkübertragung, Reichweite, Zertifizierung oder EU-Konformität.
