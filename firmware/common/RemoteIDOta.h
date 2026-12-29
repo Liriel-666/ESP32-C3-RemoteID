@@ -63,7 +63,7 @@ class RemoteIDOta {
       if (upload.totalSize <= 512) {
         uploadOk_ = false;
         Update.abort();
-      } else if (uploadStarted_ && uploadOk_ && Update.end() && Update.isFinished()) {
+      } else if (uploadStarted_ && uploadOk_ && Update.end(true) && Update.isFinished()) {
         updateFinished_ = true; // Update.end verifies the signature before activation.
       } else {
         uploadOk_ = false;
