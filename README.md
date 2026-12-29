@@ -38,5 +38,8 @@ README.md
 ## Betreiber- und Gerätekennungen
 Die Felder für Betreiber-ID und interne Gerätekennung bleiben in den Sketches absichtlich leer. Keine persönlichen Registrierungsdaten in ein öffentliches Repository committen. Eine intern vergebene Kennung ist nicht automatisch eine ANSI/CTA-2063-A-Seriennummer.
 
+## Umfang der übertragenen Daten
+Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Akkustand, Satellitenzahl oder GPS-Qualitätswerte übertragen. Der Funkumfang beschränkt sich auf OpenDroneID-Nachrichten. Die Kennungsfelder bleiben bis zur bewussten Konfiguration leer.
+
 ## Build-Status
-Die Dateien wurden strukturell organisiert. Ein erfolgreicher Arduino-/ESP32-Build und eine Prüfung der ausgesendeten OpenDroneID-Nachrichten werden hier erst nach tatsächlichem Test als bestanden dokumentiert.
+Ein erfolgreicher Arduino-/ESP32-Build und eine Prüfung der ausgesendeten OpenDroneID-Nachrichten sind noch nicht dokumentiert.
