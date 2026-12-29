@@ -55,7 +55,7 @@ double currentSpeedMps() {
 }
 
 int currentCourseDeg() {
-  if (!gps.course.isValid() || gps.course.age() > 3000) return 361;
+  if (!gps.course.isValid() || gps.course.age() > 3000) return 0; // Kurs nicht verfuegbar; Genauigkeit bleibt unbekannt
   int d = (int)round(gps.course.deg());
   return (d % 360 + 360) % 360;
 }
