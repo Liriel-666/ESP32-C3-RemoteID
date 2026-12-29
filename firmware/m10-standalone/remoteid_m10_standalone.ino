@@ -185,6 +185,14 @@ void startConfigPortal() {
   configStartedAt = millis();
   configClientSeen = false;
   WiFi.mode(WIFI_AP);
+  const IPAddress apIP(192, 168, 0, 1);
+  const IPAddress gateway(192, 168, 0, 1);
+  const IPAddress subnet(255, 255, 255, 0);
+  if (!WiFi.softAPConfig(apIP, gateway, subnet)) {
+    Serial.println("IP-Konfiguration des Hotspots fehlgeschlagen.");
+    WiFi.mode(WIFI_OFF);
+    return;
+  }
   if (!WiFi.softAP(CONFIG_AP_SSID, configuredApPassword)) {
     Serial.println("Konfigurations-WLAN konnte nicht gestartet werden.");
     WiFi.mode(WIFI_OFF);
@@ -198,7 +206,7 @@ void startConfigPortal() {
 #endif
   configServer.begin();
   configPortalActive = true;
-  Serial.printf("Konfigurations-WLAN: %s | http://192.168.4.1 | Passwort: im Sketch festgelegt\n",
+  Serial.printf("Konfigurations-WLAN: %s | http://192.168.0.1 | Passwort: im Sketch festgelegt\n",
                 CONFIG_AP_SSID);
 }
 
