@@ -56,6 +56,7 @@ void parseByte(uint8_t c) {
   if (id != 24) return; // GPS_RAW_INT
 
   int len = f[1];
+  if (len < 30) return; // GPS_RAW_INT benoetigt mindestens 30 Nutzdatenbytes
   uint16_t crc = 0xFFFF;
   for (int i = 1; i < hdr + len; i++) crc = crcAdd(crc, f[i]);
   crc = crcAdd(crc, 24); // CRC_EXTRA von GPS_RAW_INT
