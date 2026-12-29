@@ -90,6 +90,19 @@ Der Upload überschreibt die bisherige Firmware auf dem ESP32-C3. Für die ander
 - GPIO21 ist vorbereitet, sendet aktuell aber keine Konfigurationsbefehle.
 - Keine Versorgungsspannung anhand der Modulbezeichnung erraten; Versorgung und Logikpegel des konkreten GPS-Boards prüfen.
 
+## WLAN-Konfiguration
+
+Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `RemoteID-C3-FC` (FC-Version) und `RemoteID-C3-M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.4.1** öffnen.
+
+- Ohne verbundenes WLAN-Gerät schaltet sich der Hotspot nach drei Minuten ab.
+- Sobald mindestens ein Gerät verbunden ist, bleibt der Hotspot aktiv.
+- Wird die Verbindung des letzten Geräts getrennt, wird der Hotspot sofort und ohne Nachfrist abgeschaltet.
+- Das Webmenü erlaubt das Ändern von Remote-ID und Betreiber-ID. Die Werte werden im ESP32-NVS gespeichert und bleiben auch nach einem Neustart erhalten.
+- Leere Kennungen bleiben zulässig und werden nicht ausgesendet.
+- Das WLAN-Passwort wird ausschließlich oben im jeweiligen Sketch unter `WIFI_AP_PASSWORD` eingestellt. Vor dem ersten Upload unbedingt `AENDERN123` durch ein eigenes Passwort mit mindestens acht Zeichen ersetzen. Das Repository ist öffentlich.
+
+Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfiguration laufen WLAN-AP und BLE zeitgleich; BLE-Verhalten und Empfang können dadurch beeinflusst werden. Nach Abschalten des Hotspots bleibt WLAN aus.
+
 ## 6. Wichtige Hinweise zum Betrieb
 
 - Beide Sketches verwenden **BLE Legacy Advertising auf 1M PHY**. Das ist der Arduino-kompatible Übertragungsweg mit der breitesten Smartphone-Unterstützung.

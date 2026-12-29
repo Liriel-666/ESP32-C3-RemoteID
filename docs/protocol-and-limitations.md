@@ -8,6 +8,19 @@ Die Firmware soll ausschließlich OpenDroneID-Nachrichten übertragen. Es werden
 
 Die Betreiber-ID und interne Gerätekennung bleiben in beiden Sketches absichtlich leer. Deshalb werden Basic ID und Operator ID bei leerem Inhalt nicht ausgesendet. **Location- und System-Nachrichten bleiben davon unabhängig** und können bei gültigem GPS-Fix und gesetztem Home gesendet werden. Eine intern gewählte Gerätekennung ist nicht automatisch eine ANSI/CTA-2063-A-Seriennummer.
 
+## WLAN-Konfiguration
+
+Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `RemoteID-C3-FC` (FC-Version) und `RemoteID-C3-M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.4.1** öffnen.
+
+- Ohne verbundenes WLAN-Gerät schaltet sich der Hotspot nach drei Minuten ab.
+- Sobald mindestens ein Gerät verbunden ist, bleibt der Hotspot aktiv.
+- Wird die Verbindung des letzten Geräts getrennt, wird der Hotspot sofort und ohne Nachfrist abgeschaltet.
+- Das Webmenü erlaubt das Ändern von Remote-ID und Betreiber-ID. Die Werte werden im ESP32-NVS gespeichert und bleiben auch nach einem Neustart erhalten.
+- Leere Kennungen bleiben zulässig und werden nicht ausgesendet.
+- Das WLAN-Passwort wird ausschließlich oben im jeweiligen Sketch unter `WIFI_AP_PASSWORD` eingestellt. Vor dem ersten Upload unbedingt `AENDERN123` durch ein eigenes Passwort mit mindestens acht Zeichen ersetzen. Das Repository ist öffentlich.
+
+Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfiguration laufen WLAN-AP und BLE zeitgleich; BLE-Verhalten und Empfang können dadurch beeinflusst werden. Nach Abschalten des Hotspots bleibt WLAN aus.
+
 ## BLE-Transport
 
 Die Arduino-Version verwendet BLE Legacy Advertising auf LE 1M PHY. Das ist der kompatible Standardweg für möglichst viele Smartphones und BLE-Scan-Apps. Beide Sketches prüfen außerdem den Rückgabewert von `setPower(9)` und melden den vom BLE-Stack gelesenen Werbe-Sendewert im seriellen Monitor. Eine höhere Sendeleistung oder Reichweite wird damit nicht zugesichert.

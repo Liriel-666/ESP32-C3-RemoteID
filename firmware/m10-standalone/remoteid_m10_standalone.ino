@@ -14,6 +14,9 @@
 // Selbstbau / nicht zertifiziert. Betreiber- und Gerätekennung bleiben absichtlich leer.
 
 #include <NimBLEDevice.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <Preferences.h>
 #include <TinyGPSPlus.h>
 #include <stdlib.h>
 #include <math.h>
@@ -21,6 +24,8 @@
 // ---- Einstellungen ----
 const char OPERATOR_ID[] = "";             // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
 const char REMOTE_ID_ID[] = "";             // Absichtlich leer; keine ANSI/CTA-Seriennummer
+const char CONFIG_AP_SSID[] = "RemoteID-C3-M10";
+const char WIFI_AP_PASSWORD[] = "AENDERN123"; // Vor dem Upload individuell aendern (mind. 8 Zeichen)
 const int GPS_RX_PIN = 20;
 const int GPS_TX_PIN = 21;                 // GPIO21 (TX) -> M10 RX, derzeit ungenutzt
 const long GPS_BAUD = 9600;                // M10 UART-Standard; ggf. an GPS-Konfiguration anpassen
@@ -48,6 +53,120 @@ NimBLEAdvertising *adv = nullptr;
 NimBLEAdvertisementData advData; // Einmalige Datenstruktur, kein lokales Vector-Objekt pro Nachricht
 bool advertisingRunning = false;
 int lastAdvertisedType = -1;
+
+ // ---- WLAN-Konfiguration (nur waehrend des Konfigurationsfensters) ----
+WebServer configServer(80);
+Preferences configPrefs;
+char configuredOperatorId[21] = {0};
+char configuredRemoteId[21] = {0};
+bool configPortalActive = false;
+bool configClientSeen = false;
+uint32_t configStartedAt = 0;
+
+bool copyConfigArg(const String &value, char *target, size_t targetSize) {
+  if (value.length() >= targetSize) return false;
+  for (size_t i = 0; i < value.length(); ++i) {
+    uint8_t c = (uint8_t)value[i];
+    if (c < 0x20 || c > 0x7E) return false;
+  }
+  value.toCharArray(target, targetSize);
+  return true;
+}
+
+String htmlEscape(const char *value) {
+  String out;
+  for (const char *p = value; *p; ++p) {
+    if (*p == '&') out += F("&amp;");
+    else if (*p == '<') out += F("&lt;");
+    else if (*p == '>') out += F("&gt;");
+    else if (*p == '"') out += F("&quot;");
+    else if (*p == '\'') out += F("&#39;");
+    else out += *p;
+  }
+  return out;
+}
+
+void handleConfigRoot() {
+  String page = F("<!doctype html><html lang='de'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                  "<meta charset='utf-8'><title>Remote ID Konfiguration</title>"
+                  "<style>body{font:16px sans-serif;max-width:560px;margin:2em auto;padding:0 1em;background:#f4f6f8}"
+                  "main{background:white;padding:1.4em;border-radius:12px}label{display:block;margin:1em 0 .3em}"
+                  "input{box-sizing:border-box;width:100%;padding:.7em;font-size:1em}button{margin-top:1.2em;padding:.8em 1.2em}"
+                  "small{color:#555}</style><main><h2>Remote ID – Konfiguration</h2>"
+                  "<p>Leere Kennungen werden nicht ausgesendet. Maximal 20 ASCII-Zeichen.</p>"
+                  "<form method='post' action='/save'><label>Remote-ID / Basic ID</label><input name='remote_id' maxlength='20' value='");
+  page += htmlEscape(configuredRemoteId);
+  page += F("'><label>Betreiber-ID / Operator ID</label><input name='operator_id' maxlength='20' value='");
+  page += htmlEscape(configuredOperatorId);
+  page += F("'><button type='submit'>Einstellungen speichern</button></form>"
+            "<p><small>Die Werte werden dauerhaft im ESP32 gespeichert. Das WLAN-Passwort wird im Arduino-Sketch festgelegt.</small></p>"
+            "</main></html>");
+  configServer.send(200, "text/html; charset=utf-8", page);
+}
+
+void handleConfigSave() {
+  char newRemoteId[21] = {0};
+  char newOperatorId[21] = {0};
+  if (!copyConfigArg(configServer.arg("remote_id"), newRemoteId, sizeof(newRemoteId)) ||
+      !copyConfigArg(configServer.arg("operator_id"), newOperatorId, sizeof(newOperatorId))) {
+    configServer.send(400, "text/plain; charset=utf-8",
+                      "Ungueltige Eingabe: maximal 20 druckbare ASCII-Zeichen pro Kennung.");
+    return;
+  }
+  memcpy(configuredRemoteId, newRemoteId, sizeof(configuredRemoteId));
+  memcpy(configuredOperatorId, newOperatorId, sizeof(configuredOperatorId));
+  configPrefs.putString("remote_id", configuredRemoteId);
+  configPrefs.putString("operator_id", configuredOperatorId);
+  configServer.send(200, "text/html; charset=utf-8",
+                    "<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+                    "<h2>Gespeichert</h2><p>Die Kennungen wurden dauerhaft gespeichert.</p><a href='/'>Zurueck</a>");
+}
+
+void stopConfigPortal() {
+  if (!configPortalActive) return;
+  configServer.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_OFF);
+  configPortalActive = false;
+  Serial.println("Konfigurations-WLAN beendet.");
+}
+
+void startConfigPortal() {
+  snprintf(configuredRemoteId, sizeof(configuredRemoteId), "%s", configuredRemoteId);
+  snprintf(configuredOperatorId, sizeof(configuredOperatorId), "%s", OPERATOR_ID);
+  configPrefs.begin("ridcfg", false);
+  configPrefs.getString("remote_id", configuredRemoteId, sizeof(configuredRemoteId));
+  configPrefs.getString("operator_id", configuredOperatorId, sizeof(configuredOperatorId));
+
+  configStartedAt = millis();
+  configClientSeen = false;
+  WiFi.mode(WIFI_AP);
+  if (!WiFi.softAP(CONFIG_AP_SSID, WIFI_AP_PASSWORD)) {
+    Serial.println("Konfigurations-WLAN konnte nicht gestartet werden.");
+    WiFi.mode(WIFI_OFF);
+    return;
+  }
+  configServer.on("/", HTTP_GET, handleConfigRoot);
+  configServer.on("/save", HTTP_POST, handleConfigSave);
+  configServer.begin();
+  configPortalActive = true;
+  Serial.printf("Konfigurations-WLAN: %s | http://192.168.4.1 | Passwort: im Sketch festgelegt\n",
+                CONFIG_AP_SSID);
+}
+
+void serviceConfigPortal() {
+  if (!configPortalActive) return;
+  configServer.handleClient();
+  uint8_t clients = WiFi.softAPgetStationNum();
+  if (clients > 0) {
+    configClientSeen = true;
+  } else if (configClientSeen) {
+    stopConfigPortal(); // Letztes WLAN-Geraet getrennt: sofort abschalten, ohne Nachfrist.
+  } else if ((uint32_t)(millis() - configStartedAt) >= 180000UL) {
+    stopConfigPortal(); // Nach drei Minuten ohne Verbindung abschalten.
+  }
+}
+
 
 // ---- OpenDroneID Hilfsfunktionen ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
@@ -156,7 +275,7 @@ void stopStaleLocationAdvertisement() {
 void basicId(uint8_t *m) {
   m[0] = 0x02; // Basic ID, Protokollversion 2
   m[1] = 0x12; // ID-Typ Seriennummer, UA-Typ Multirotor
-  strncpy((char *)(m + 2), REMOTE_ID_ID, 20);
+  strncpy((char *)(m + 2), configuredRemoteId, 20);
 }
 
 void location(uint8_t *m) {
@@ -212,7 +331,7 @@ void systemMsg(uint8_t *m) {
 
 void operatorId(uint8_t *m) {
   m[0] = 0x52; // Operator ID, Protokollversion 2
-  strncpy((char *)(m + 2), OPERATOR_ID, 20);
+  strncpy((char *)(m + 2), configuredOperatorId, 20);
 }
 
 void sendMessage(int type) {
@@ -223,7 +342,7 @@ void sendMessage(int type) {
   uint8_t *m = b + 6;
 
   // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
-  if (type == 0 && REMOTE_ID_ID[0] == 0) return;
+  if (type == 0 && configuredRemoteId[0] == 0) return;
   if (type == 1 && (!haveHome || !locationUsable())) {
     if (advertisingRunning && lastAdvertisedType == 1) {
       adv->stop();
@@ -233,7 +352,7 @@ void sendMessage(int type) {
     return;
   }
   if (type == 4 && !haveHome) return;
-  if (type == 5 && OPERATOR_ID[0] == 0) return;
+  if (type == 5 && configuredOperatorId[0] == 0) return;
 
   if (type == 0) basicId(m);
   else if (type == 1) location(m);
@@ -277,12 +396,15 @@ void setup() {
   adv->setMinInterval(160); // 100 ms
   adv->setMaxInterval(160);
 
+  startConfigPortal();
+
   // Advertising startet erst, wenn eine gueltige Nachricht vorliegt.
 
   Serial.println("Remote ID standalone gestartet; warte auf M10-NMEA...");
 }
 
 void loop() {
+  serviceConfigPortal();
   while (Serial1.available()) {
     char c = (char)Serial1.read();
     gps.encode(c);
