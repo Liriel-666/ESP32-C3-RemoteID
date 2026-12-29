@@ -116,8 +116,8 @@ int currentCourseDeg() {
 void stopStaleLocationAdvertisement() {
   if (advertisingRunning && lastAdvertisedType == 1 && !locationUsable()) {
     adv->stop();
-    advertisingRunning = false;
-    lastAdvertisedType = -1;
+    advertisingRunning = adv->isAdvertising();
+    if (!advertisingRunning) lastAdvertisedType = -1;
   }
 }
 
@@ -212,12 +212,20 @@ void sendMessage(int type) {
 
   NimBLEAdvertisementData data;
   data.addData(b, sizeof(b));
-  adv->setAdvertisementData(data);
-  if (!advertisingRunning) {
-    adv->start();
-    advertisingRunning = true;
+  if (!adv->setAdvertisementData(data)) {
+    // Bei einem BLE-Host-/Controllerfehler Advertising beenden und spaeter neu versuchen.
+    adv->stop();
+    advertisingRunning = adv->isAdvertising();
+    if (!advertisingRunning) lastAdvertisedType = -1;
+    return;
   }
-  lastAdvertisedType = type;
+  if (!adv->isAdvertising() && !adv->start()) {
+    advertisingRunning = false;
+    lastAdvertisedType = -1;
+    return;
+  }
+  advertisingRunning = adv->isAdvertising();
+  if (advertisingRunning) lastAdvertisedType = type;
 }
 
 void setup() {
