@@ -74,4 +74,10 @@ Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Ak
 
 ## Build- und Teststatus
 
-Der frühere Arduino-CLI-Workflow hat beide Arduino-Sketches in GitHub Actions erfolgreich kompiliert. Nach der Wiederherstellung des Arduino-Workflows läuft eine erneute CI-Prüfung. Das ist kein Hardwaretest und kein Nachweis für korrekte Funkübertragung, Zertifizierung oder EU-Konformität.
+Der GitHub-Actions-Lauf [#79](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52565275901) auf `main` ist erfolgreich abgeschlossen:
+
+- FC/MAVLink: Arduino-Compile erfolgreich.
+- M10 Standalone: Arduino-Compile erfolgreich.
+- BLE-Monitor: Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests erfolgreich.
+
+Das bestätigt die Kompilierbarkeit mit den im Workflow installierten Bibliotheken und die automatisierten Python-Tests. Es ist **kein Hardwaretest** und kein Nachweis für korrekte GPS-Daten im Einbauzustand, tatsächliche Funkübertragung, Reichweite, Zertifizierung oder EU-Konformität.
