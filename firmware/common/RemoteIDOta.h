@@ -44,7 +44,10 @@ class RemoteIDOta {
       uploadStarted_ = false;
       uploadOk_ = false;
       updateFinished_ = false;
-      if (upload.totalSize <= 512 || !Update.begin(upload.totalSize, U_FLASH)) {
+      // WebServer sets totalSize to zero at UPLOAD_FILE_START and only
+      // accumulates it while receiving chunks. Reserve the available OTA
+      // partition now; validate the actual image length at UPLOAD_FILE_END.
+      if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
         Update.abort();
         return;
       }
@@ -57,7 +60,10 @@ class RemoteIDOta {
         Update.abort();
       }
     } else if (upload.status == UPLOAD_FILE_END) {
-      if (uploadStarted_ && uploadOk_ && Update.end() && Update.isFinished()) {
+      if (upload.totalSize <= 512) {
+        uploadOk_ = false;
+        Update.abort();
+      } else if (uploadStarted_ && uploadOk_ && Update.end() && Update.isFinished()) {
         updateFinished_ = true; // Update.end verifies the signature before activation.
       } else {
         uploadOk_ = false;
