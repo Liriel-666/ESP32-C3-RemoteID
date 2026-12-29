@@ -34,6 +34,7 @@ class DecodeMessageTests(unittest.TestCase):
         self.assertEqual(decoded["altitude_geodetic_m"], 120.0)
         self.assertEqual(decoded["height_m"], 25.0)
         self.assertEqual(decoded["timestamp_seconds_in_hour"], 1234.5)
+        self.assertIsNone(decoded["vertical_speed_mps"])  # 0x7E encodes unknown (63 m/s)
 
     def test_unknown_location_values(self):
         message = bytearray(25)
@@ -48,6 +49,34 @@ class DecodeMessageTests(unittest.TestCase):
         self.assertIsNone(decoded["speed_mps"])
         self.assertIsNone(decoded["altitude_baro_m"])
         self.assertIsNone(decoded["timestamp_seconds_in_hour"])
+
+    def test_vertical_speed_decoding(self):
+        message = bytearray(25)
+        message[0] = 0x12
+        message[4] = 0xFE  # signed -2, in 0.5 m/s increments
+        decoded = decode_message(message)
+        self.assertEqual(decoded["vertical_speed_mps"], -1.0)
+
+    def test_system_fields(self):
+        message = bytearray(25)
+        message[0] = 0x42
+        message[1] = 0x05  # fixed operator location, EU classification
+        message[10:12] = (2).to_bytes(2, "little")
+        message[12] = 15
+        message[13:15] = (2200).to_bytes(2, "little")
+        message[15:17] = (1800).to_bytes(2, "little")
+        message[17] = 0x23
+        message[20:24] = (123456).to_bytes(4, "little")
+        decoded = decode_message(message)
+        self.assertEqual(decoded["operator_location_type"], 1)
+        self.assertEqual(decoded["classification_type"], 1)
+        self.assertEqual(decoded["area_count"], 2)
+        self.assertEqual(decoded["area_radius_m"], 150)
+        self.assertEqual(decoded["area_ceiling_m"], 100.0)
+        self.assertEqual(decoded["area_floor_m"], -100.0)
+        self.assertEqual(decoded["category_eu"], 2)
+        self.assertEqual(decoded["class_eu"], 3)
+        self.assertEqual(decoded["timestamp_seconds_since_2019"], 123456)
 
     def test_rejects_wrong_length(self):
         with self.assertRaises(ValueError):
