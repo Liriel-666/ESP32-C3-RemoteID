@@ -10,6 +10,7 @@ Sketch: `remoteid_m10_standalone.ino`
 - Datum und UTC-Zeit stammen aus NMEA (typischerweise RMC).
 - Geschwindigkeit und Kurs über Grund müssen aktuell aus RMC verfügbar sein.
 - Die geodätische Höhe wird als GGA-MSL-Höhe plus GGA-Geoidseparation (Feld 11) berechnet. Der Sketch akzeptiert mehrere übliche u-blox-Talker-IDs (GP/GN/GA/GB/GL). Ohne aktuelle Geoidseparation wird keine Location-Nachricht gesendet.
+- Location-Nachrichten beginnen erst nach Setzen des Startpunkts; Höhe relativ zum Startpunkt wird aus der geodätischen Höhe berechnet.
 - OpenDroneID Location-Zeit: Zehntelsekunden seit Beginn der UTC-Stunde. System-Zeit: Sekunden seit 2019-01-01 UTC.
 
 Bibliotheken:
