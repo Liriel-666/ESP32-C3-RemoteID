@@ -1,0 +1,200 @@
+// Remote ID Sender: ESP32-C3 + u-blox M10 GPS (direkt, ohne Flight Controller)
+// Arduino IDE:
+//   Board: ESP32C3 Dev Module
+//   USB CDC On Boot: Enabled
+// Bibliotheken:
+//   NimBLE-Arduino 2.x (h2zero)
+//   TinyGPSPlus (Mikal Hart)
+//
+// Anschluss:
+//   M10 TX  -> ESP32-C3 GPIO20 (RX)
+//   M10 GND -> ESP32-C3 GND
+//   M10 RX  bleibt unbeschaltet (einseitiger Empfang)
+//
+// Selbstbau / nicht zertifiziert.
+// REMOTE_ID_ID ist eine frei vergebene interne Kennung, keine ANSI/CTA-Seriennummer.
+
+#include <NimBLEDevice.h>
+#include <TinyGPSPlus.h>
+
+// ---- Einstellungen ----
+const char OPERATOR_ID[] = "";             // Betreiber-ID selbst eintragen
+const char REMOTE_ID_ID[] = ""; // Frei vergebene Kennung
+const int GPS_RX_PIN = 20;
+const int GPS_TX_PIN = 21;                 // M10 TX -> GPIO20
+const long GPS_BAUD = 9600;                // M10 UART-Standard; ggf. an GPS-Konfiguration anpassen
+
+// ---- GPS / Home ----
+TinyGPSPlus gps;
+bool haveHome = false;
+double homeLat = 0.0, homeLon = 0.0;
+double homeAltM = 0.0;
+uint32_t lastGpsUpdate = 0;
+
+NimBLEAdvertising *adv = nullptr;
+
+// ---- OpenDroneID Hilfsfunktionen ----
+void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
+void put32(uint8_t *p, int32_t v) { memcpy(p, &v, 4); }
+
+uint16_t encAlt(double meters) {
+  return (uint16_t)constrain((meters + 1000.0) * 2.0, 0.0, 65535.0);
+}
+
+bool gpsUsable() {
+  return gps.location.isValid() &&
+         gps.location.age() < 3000 &&
+         gps.altitude.isValid() &&
+         gps.altitude.age() < 3000 &&
+         gps.satellites.isValid() &&
+         gps.satellites.value() >= 4;
+}
+
+double currentSpeedMps() {
+  if (!gps.speed.isValid() || gps.speed.age() > 3000) return 255.0;
+  return gps.speed.mps();
+}
+
+int currentCourseDeg() {
+  if (!gps.course.isValid() || gps.course.age() > 3000) return 361;
+  int d = (int)round(gps.course.deg());
+  return (d % 360 + 360) % 360;
+}
+
+void basicId(uint8_t *m) {
+  m[0] = 0x02; // Basic ID, Protokollversion 2
+  m[1] = 0x12; // ID-Typ Seriennummer, UA-Typ Multirotor
+  strncpy((char *)(m + 2), REMOTE_ID_ID, 20);
+}
+
+void location(uint8_t *m) {
+  bool ok = gpsUsable();
+  double speed = ok ? currentSpeedMps() : 255.0;
+  int dir = ok ? currentCourseDeg() : 361;
+  double height = (ok && haveHome) ? gps.altitude.meters() - homeAltM : -1000.0;
+
+  // Status: 0 = unavailable, 1 = ground, 2 = airborne
+  uint8_t status = (!ok || !haveHome) ? 0 : ((height > 3.0 || speed > 3.0) ? 2 : 1);
+
+  bool west = dir >= 180;
+  bool mult = speed > 63.75;
+
+  m[0] = 0x12;
+  m[1] = (status << 4) | (west ? 2 : 0) | (mult ? 1 : 0);
+  m[2] = west ? dir - 180 : dir;
+  m[3] = mult ? (uint8_t)min((speed - 63.75) / 0.75, 255.0)
+              : (uint8_t)(speed / 0.25);
+  m[4] = 126; // Vertikalgeschwindigkeit unbekannt
+
+  int32_t lat = ok ? (int32_t)llround(gps.location.lat() * 1e7) : 0;
+  int32_t lon = ok ? (int32_t)llround(gps.location.lng() * 1e7) : 0;
+  put32(m + 5, lat);
+  put32(m + 9, lon);
+
+  put16(m + 13, 0); // barometrische Höhe nicht verfügbar
+  put16(m + 15, ok ? encAlt(gps.altitude.meters()) : 0);
+  put16(m + 17, encAlt(height));
+  put16(m + 21, 0xFFFF); // Zeitstempel nicht verfügbar
+}
+
+void systemMsg(uint8_t *m) {
+  m[0] = 0x42;
+  m[1] = 0x04; // EU-Systemnachricht, Pilotenposition = Startpunkt
+
+  int32_t lat = haveHome ? (int32_t)llround(homeLat * 1e7) : 0;
+  int32_t lon = haveHome ? (int32_t)llround(homeLon * 1e7) : 0;
+  put32(m + 2, lat);
+  put32(m + 6, lon);
+  put16(m + 10, 1);
+
+  m[17] = 0x10; // bestehende Kategorie-/Klassenbelegung aus Ausgangsversion
+  put16(m + 18, haveHome ? encAlt(homeAltM) : 0);
+}
+
+void operatorId(uint8_t *m) {
+  m[0] = 0x52; // Operator ID, Protokollversion 2
+  strncpy((char *)(m + 2), OPERATOR_ID, 20);
+}
+
+void sendMessage(int type) {
+  static uint8_t counter[6] = {0};
+
+  // BLE Manufacturer Specific Data, OpenDroneID
+  uint8_t b[31] = {0x1E, 0x16, 0xFA, 0xFF, 0x0D};
+  uint8_t *m = b + 6;
+
+  if (type == 0) basicId(m);
+  else if (type == 1) location(m);
+  else if (type == 4) systemMsg(m);
+  else operatorId(m);
+
+  b[5] = counter[type]++;
+
+  NimBLEAdvertisementData data;
+  data.addData(b, sizeof(b));
+  adv->setAdvertisementData(data);
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  // Nur RX aktiv; ESP32 sendet nichts zum GPS-Modul.
+  Serial1.setRxBufferSize(1024);
+  Serial1.begin(GPS_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
+
+  NimBLEDevice::init("");
+  NimBLEDevice::setPower(9);
+
+  adv = NimBLEDevice::getAdvertising();
+  adv->setConnectableMode(BLE_GAP_CONN_MODE_NON);
+  adv->setMinInterval(160); // 100 ms
+  adv->setMaxInterval(160);
+
+  sendMessage(0);
+  adv->start();
+
+  Serial.println("Remote ID standalone gestartet; warte auf M10-NMEA...");
+}
+
+void loop() {
+  while (Serial1.available()) {
+    char c = (char)Serial1.read();
+    if (gps.encode(c)) lastGpsUpdate = millis();
+  }
+
+  // Home einmalig beim ersten brauchbaren GPS-Fix setzen.
+  if (!haveHome && gpsUsable() && gps.satellites.value() >= 8) {
+    haveHome = true;
+    homeLat = gps.location.lat();
+    homeLon = gps.location.lng();
+    homeAltM = gps.altitude.meters();
+
+    Serial.printf("Home gesetzt: %.7f, %.7f, Hoehe %.1f m\n",
+                  homeLat, homeLon, homeAltM);
+  }
+
+  static uint32_t lastTx = 0;
+  static uint32_t lastLog = 0;
+  static uint8_t i = 0;
+
+  const uint8_t order[] = {1, 0, 1, 4, 1, 5};
+
+  if (millis() - lastTx >= 150) {
+    lastTx = millis();
+    uint8_t type = order[i++ % 6];
+    if (type != 5 || OPERATOR_ID[0] != '\0') sendMessage(type);
+  }
+
+  if (millis() - lastLog >= 1000) {
+    lastLog = millis();
+    bool ok = gpsUsable();
+    Serial.printf("GPS=%s sats=%u home=%u lat=%.7f lon=%.7f alt=%.1f m speed=%.1f m/s\n",
+                  ok ? "OK" : "WAIT",
+                  gps.satellites.isValid() ? gps.satellites.value() : 0,
+                  haveHome ? 1 : 0,
+                  gps.location.isValid() ? gps.location.lat() : 0.0,
+                  gps.location.isValid() ? gps.location.lng() : 0.0,
+                  gps.altitude.isValid() ? gps.altitude.meters() : 0.0,
+                  gps.speed.isValid() ? gps.speed.mps() : 0.0);
+  }
+}
