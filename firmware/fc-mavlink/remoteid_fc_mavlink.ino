@@ -175,8 +175,8 @@ void sendMessage(int type) {
   if (type == 1 && !locationUsable()) {
     if (advertisingRunning && lastAdvertisedType == 1) {
       adv->stop();
-      advertisingRunning = false;
-      lastAdvertisedType = -1;
+      advertisingRunning = adv->isAdvertising();
+      if (!advertisingRunning) lastAdvertisedType = -1;
     }
     return;
   }
