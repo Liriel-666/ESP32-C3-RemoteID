@@ -16,6 +16,7 @@
 #include <NimBLEDevice.h>
 #include <TinyGPSPlus.h>
 #include <stdlib.h>
+#include <math.h>
 
 // ---- Einstellungen ----
 const char OPERATOR_ID[] = "";             // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
@@ -74,23 +75,37 @@ uint16_t encAlt(double meters) {
   return (uint16_t)constrain((long)lround((meters + 1000.0) * 2.0), 0L, 65535L);
 }
 
-bool getGeoidSeparation(double &meters) {
-  if (geoidGN.isValid() && geoidGN.age() < 3000) meters = atof(geoidGN.value());
-  else if (geoidGP.isValid() && geoidGP.age() < 3000) meters = atof(geoidGP.value());
-  else if (geoidGA.isValid() && geoidGA.age() < 3000) meters = atof(geoidGA.value());
-  else if (geoidGB.isValid() && geoidGB.age() < 3000) meters = atof(geoidGB.value());
-  else if (geoidGL.isValid() && geoidGL.age() < 3000) meters = atof(geoidGL.value());
-  else return false;
+bool parseFreshNumber(TinyGPSCustom &field, double &value) {
+  if (!field.isValid() || field.age() >= 3000) return false;
+  const char *raw = field.value();
+  if (raw == nullptr || raw[0] == '\\0') return false;
+  char *end = nullptr;
+  double parsed = strtod(raw, &end);
+  if (end == raw || *end != '\\0' || !isfinite(parsed)) return false;
+  value = parsed;
   return true;
 }
 
+bool getGeoidSeparation(double &meters) {
+  return parseFreshNumber(geoidGN, meters) ||
+         parseFreshNumber(geoidGP, meters) ||
+         parseFreshNumber(geoidGA, meters) ||
+         parseFreshNumber(geoidGB, meters) ||
+         parseFreshNumber(geoidGL, meters);
+}
+
+bool validGgaQuality(TinyGPSCustom &field) {
+  if (!field.isValid() || field.age() >= 3000) return false;
+  const char *raw = field.value();
+  return raw != nullptr && raw[0] != '\\0' && atoi(raw) > 0;
+}
+
 bool hasValidGgaFix() {
-  if (fixQualityGN.isValid() && fixQualityGN.age() < 3000) return atoi(fixQualityGN.value()) > 0;
-  if (fixQualityGP.isValid() && fixQualityGP.age() < 3000) return atoi(fixQualityGP.value()) > 0;
-  if (fixQualityGA.isValid() && fixQualityGA.age() < 3000) return atoi(fixQualityGA.value()) > 0;
-  if (fixQualityGB.isValid() && fixQualityGB.age() < 3000) return atoi(fixQualityGB.value()) > 0;
-  if (fixQualityGL.isValid() && fixQualityGL.age() < 3000) return atoi(fixQualityGL.value()) > 0;
-  return false;
+  return validGgaQuality(fixQualityGN) ||
+         validGgaQuality(fixQualityGP) ||
+         validGgaQuality(fixQualityGA) ||
+         validGgaQuality(fixQualityGB) ||
+         validGgaQuality(fixQualityGL);
 }
 
 bool gpsUsable() {
@@ -214,7 +229,7 @@ bool publishAdvertisement(const uint8_t *bytes, size_t length) {
 void sendMessage(int type) {
   static uint8_t counter[6] = {0};
 
-  // BLE Manufacturer Specific Data, OpenDroneID
+  // BLE Service Data (UUID 0xFFFA), OpenDroneID
   uint8_t b[31] = {0x1E, 0x16, 0xFA, 0xFF, 0x0D};
   uint8_t *m = b + 6;
 
