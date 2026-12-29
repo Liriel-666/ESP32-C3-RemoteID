@@ -96,8 +96,7 @@ bool utcUnixSeconds(uint64_t &seconds) {
 
 bool locationUsable() {
   return haveHome && gps.fix >= 3 && gps.sats != 255 && gps.sats >= 4 &&
-         millis() - gps.ms < 3000 && gps.altEllipsoidValid &&
-         gps.vel != 0xFFFF && gps.cog != 0xFFFF;
+         millis() - gps.ms < 3000 && gps.altEllipsoidValid;
 }
 
 void stopStaleLocationAdvertisement() {
@@ -120,8 +119,9 @@ void basicId(uint8_t *m) {
 
 void location(uint8_t *m) {
   bool ok = gps.fix >= 3 && millis() - gps.ms < 3000;
+  // OpenDroneID unknown horizontal speed = 255 m/s; unknown direction = 361 degrees.
   float speed = gps.vel != 0xFFFF ? gps.vel / 100.0f : 255.0f;
-  int dir = gps.cog != 0xFFFF ? ((gps.cog + 50U) / 100U) % 360U : 0;
+  int dir = gps.cog != 0xFFFF ? ((gps.cog + 50U) / 100U) % 360U : 361;
   float geoAltitude = gps.altEllipsoidValid ? gps.altEllipsoidMm / 1000.0f : -1000.0f;
   float height = (ok && haveHome && gps.altEllipsoidValid)
                    ? (gps.altEllipsoidMm - homeAltMm) / 1000.0f : -1000.0f;
