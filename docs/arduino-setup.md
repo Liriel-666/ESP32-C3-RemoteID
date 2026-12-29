@@ -35,7 +35,7 @@ Das Standardprofil weist der App nur etwa 1,25 MiB zu. Mit 4 MB Flash ist das un
 
 ## 3. Sketch für Arduino IDE vorbereiten
 
-Die Arduino IDE erwartet, dass der Sketch-Ordner genauso heißt wie die Haupt-`.ino`-Datei. Lege daher für die jeweilige Variante einen eigenen Ordner an und kopiere die passende Datei hinein.
+Die Arduino IDE erwartet, dass der Sketch-Ordner genauso heißt wie die Haupt- `.ino`-Datei. Lege daher für die jeweilige Variante einen eigenen Ordner an und kopiere die passende Datei hinein.
 
 **FC/MAVLink:**
 
@@ -95,29 +95,28 @@ Der Upload überschreibt die bisherige Firmware auf dem ESP32-C3. Für die ander
 - GPIO21 ist vorbereitet, sendet aktuell aber keine Konfigurationsbefehle.
 - Keine Versorgungsspannung anhand der Modulbezeichnung erraten; Versorgung und Logikpegel des konkreten GPS-Boards prüfen.
 
-## WLAN-Konfiguration
+## 6. WLAN-Konfiguration
 
-Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `RemoteID-C3-FC` (FC-Version) und `RemoteID-C3-M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.4.1** öffnen.
+Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `Remote ID EU ESP32 FC` (FC-Version) und `Remote ID EU ESP32 M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.0.1** öffnen.
 
+- Das Standardpasswort lautet **Remote ID** (9 Zeichen).
+- Das Passwort kann im Webmenü unter **WLAN-Passwort** geändert werden. Ein leeres Feld lässt das bisherige Passwort unverändert.
+- Ein neu gespeichertes Passwort wird im ESP32-NVS gespeichert und beim nächsten Hotspot-Start aktiv.
+- FC- und M10-Gerät speichern ihre Passwörter unabhängig voneinander.
 - Ohne verbundenes WLAN-Gerät schaltet sich der Hotspot nach drei Minuten ab.
-- Sobald mindestens ein Gerät verbunden ist, bleibt der Hotspot aktiv.
-- Wird die Verbindung des letzten Geräts getrennt, wird der Hotspot sofort und ohne Nachfrist abgeschaltet.
-- Das kompakte Webmenü erlaubt das Ändern von Remote-ID und Betreiber-ID sowie das Abschalten der optionalen Systemnachricht. Einstellungen werden im ESP32-NVS gespeichert.
-- GPS, Location und Kennungsnachrichten werden nicht über optionale Schalter deaktiviert. Leere Kennungen bleiben zulässig und werden nicht ausgesendet.
-- Beide bestehenden Firmwarevarianten erzeugen die Systemnachricht aus GPS/Home-Daten; deshalb gibt es diesen Schalter in beiden. FC-spezifische Zusatzdaten, die es im aktuellen Sketch noch nicht gibt, werden nicht vorgetäuscht oder in die M10-Version eingebaut.
-- Das WLAN-Passwort wird ausschließlich oben im jeweiligen Sketch unter `WIFI_AP_PASSWORD` eingestellt. Vor dem ersten Upload unbedingt `AENDERN123` durch ein eigenes Passwort mit mindestens acht Zeichen ersetzen. Das Repository ist öffentlich.
+- Sobald mindestens ein Gerät verbunden ist, bleibt der Hotspot aktiv. Wird das letzte Gerät getrennt, wird der Hotspot sofort abgeschaltet.
 
 Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfiguration laufen WLAN-AP und BLE zeitgleich; BLE-Verhalten und Empfang können dadurch beeinflusst werden. Nach Abschalten des Hotspots bleibt WLAN aus.
 
-## 6. Wichtige Hinweise zum Betrieb
+## 7. Wichtige Hinweise zum Betrieb
 
 - Beide Sketches verwenden **BLE Legacy Advertising auf 1M PHY**. Das ist der Arduino-kompatible Übertragungsweg mit der breitesten Smartphone-Unterstützung.
-- Diese Arduino-Version aktiviert **kein BLE Extended Advertising / Coded PHY**. Dafür wäre ein speziell konfigurierter ESP32-Build nötig; das ist nicht Bestandteil dieser einfachen Arduino-Anleitung.
+- Diese Arduino-Version aktiviert **kein BLE Extended Advertising / Coded PHY**.
 - Die Betreiber-ID und die interne Gerätekennung bleiben absichtlich leer. Deshalb werden Basic ID und Operator ID nicht als gültige Kennungsnachrichten ausgesendet.
 - Beim M10-Sketch müssen Position, Höhe, eine gültige GGA-Fixqualität, Satellitenzahl und Geoidseparation aktuell und gültig sein. Leere oder nicht numerische Geoidwerte werden verworfen. Geschwindigkeit und Kurs sind optional; wenn sie fehlen oder veraltet sind, werden sie als unbekannt codiert. Datum/Zeit ist ebenfalls optional: Ohne gültige UTC-Zeit wird der Zeitstempel als unbekannt übertragen.
 - Ein erfolgreiches Hochladen bedeutet nur, dass die Firmware auf dem ESP32 gespeichert wurde. Es bestätigt weder die korrekte Funkübertragung noch eine Zertifizierung oder rechtliche Konformität.
 
-## 7. Signierte OTA-Updates (Vorbereitung)
+## 8. Signierte OTA-Updates (Vorbereitung)
 
 Die Firmware enthält einen vorbereiteten Update-Endpunkt auf Basis der Signaturprüfung des Arduino-ESP32-Update-Systems. Die Prüfung verwendet RSA-PSS mit SHA-256. Die Firmware-App wird mit einer festen 512-Byte-Signaturzone ausgeliefert; der lokale Build-Assistent erzeugt dieses Format. FC/MAVLink und M10 verwenden getrennte Schlüssel. Ein Image der jeweils anderen Variante wird dadurch nicht akzeptiert.
 
@@ -139,7 +138,7 @@ Der ESP32 nimmt signierte Firmware über das Konfigurations-WLAN unter `/update`
 
 **Grenzen der aktuellen Vorbereitung:** Bis echte Schlüssel erzeugt und eingesetzt sind, funktioniert kein OTA-Update. Die Signatur schützt die Firmwaredatei gegen unautorisierte Änderungen, ersetzt aber weder Secure Boot noch eine Konformitätsbewertung. Ein Anti-Downgrade-Schutz und ein automatischer GitHub-Release-Upload sind nicht Bestandteil dieser ersten Stufe.
 
-## 8. Häufige Upload- und Compile-Probleme
+## 9. Häufige Probleme und erste Prüfungen
 
 **„NimBLEDevice.h: No such file or directory“**
 - NimBLE-Arduino von h2zero im Bibliotheksverwalter installieren.
@@ -156,6 +155,22 @@ Der ESP32 nimmt signierte Firmware über das Konfigurations-WLAN unter `/update`
 - USB-Datenkabel statt reines Ladekabel verwenden.
 - Anderen USB-Port bzw. passenden USB-UART-Treiber prüfen.
 - BOOT/RESET-Sequenz wie oben versuchen.
+
+**Hotspot sichtbar, aber die Konfigurationsseite öffnet nicht**
+- Mit dem WLAN des ESP32-C3 verbunden bleiben; mobile Daten bzw. automatischen WLAN-Wechsel testweise deaktivieren.
+- Adresse exakt als `http://192.168.0.1` (ohne HTTPS) eingeben.
+- Prüfen, ob das Smartphone eine IP-Adresse aus dem Netz `192.168.0.x` erhalten hat.
+
+**M10 liefert keinen GPS-Fix**
+- GPS-Antenne mit freier Sicht zum Himmel platzieren und dem Empfänger Zeit für einen Fix geben.
+- TX des M10 muss mit GPIO20/RX des ESP32-C3 verbunden sein; gemeinsame Masse ist erforderlich.
+- Baudrate des M10 prüfen: Der Sketch erwartet 9600 Baud.
+- Ohne gültige Position, Fixqualität und Geoidseparation wird keine Location-Nachricht gesendet.
+
+**FC/MAVLink liefert keine GPS-Daten**
+- TX des Flight Controllers mit GPIO20/RX verbinden und GND gemeinsam führen.
+- UART auf 57600 Baud und MAVLink 2 prüfen.
+- Sicherstellen, dass `GPS_RAW_INT` inklusive gültigem ellipsoidischem Höhen-Erweiterungsfeld ausgegeben wird. MSL-Höhe nicht ungeprüft als Ellipsoid-Höhe verwenden.
 
 **Kompilierfehler nach Bibliotheksupdate**
 - In der Ausgabe die erste echte `error:`-Zeile suchen; nachfolgende Meldungen sind oft nur Folgefehler.
