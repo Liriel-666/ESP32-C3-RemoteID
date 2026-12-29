@@ -10,15 +10,16 @@ const char OPERATOR_ID[] = "";          // Betreiber-ID selbst eintragen
 const char REMOTE_ID_ID[] = ""; // Frei vergebene Kennung, KEINE ANSI/CTA-Seriennummer
 const int  RX_PIN = 20;                 // FC TX1 -> ESP32-C3 GPIO20 (RX)
 const long BAUD = 57600;
-const float GEOID_OFFSET_M = 47.0f;     // Näherungswert; bei Bedarf lokal genauer einstellen
 
 // ---- GPS-Daten ----
 struct Gps {
   int32_t lat, lon, altMm;
+  int32_t altEllipsoidMm;
   uint16_t vel, cog;
   uint8_t fix, sats;
   uint32_t ms;
   uint64_t unixUsec;
+  bool altEllipsoidValid;
 };
 Gps gps = {};
 bool haveHome = false;
@@ -69,7 +70,9 @@ void parseByte(uint8_t c) {
   memcpy(&gps.unixUsec, p, 8); // GPS_RAW_INT.time_usec; nur Unix-Zeitwerte werden spaeter akzeptiert
   memcpy(&gps.lat, p + 8, 4);
   memcpy(&gps.lon, p + 12, 4);
-  memcpy(&gps.altMm, p + 16, 4);
+  memcpy(&gps.altMm, p + 16, 4); // MSL altitude
+  gps.altEllipsoidValid = len >= 34;
+  if (gps.altEllipsoidValid) memcpy(&gps.altEllipsoidMm, p + 30, 4); // MAVLink 2 extension: WGS84 ellipsoid altitude
   memcpy(&gps.vel, p + 24, 2);
   memcpy(&gps.cog, p + 26, 2);
   gps.fix = p[28];
@@ -100,9 +103,11 @@ void basicId(uint8_t *m) {
 
 void location(uint8_t *m) {
   bool ok = gps.fix >= 3 && millis() - gps.ms < 3000;
-  float speed = ok && gps.vel != 0xFFFF ? gps.vel / 100.0f : 255.0f;
-  int dir = ok && gps.cog != 0xFFFF ? (gps.cog / 100) % 360 : 0; // Kurs nicht verfuegbar: neutraler Ersatzwert
-  float height = ok && haveHome ? (gps.altMm - homeAltMm) / 1000.0f : -1000.0f;
+  float speed = gps.vel != 0xFFFF ? gps.vel / 100.0f : 255.0f;
+  int dir = gps.cog != 0xFFFF ? (gps.cog / 100) % 360 : 0;
+  float geoAltitude = gps.altEllipsoidValid ? gps.altEllipsoidMm / 1000.0f : -1000.0f;
+  float height = (ok && haveHome && gps.altEllipsoidValid)
+                   ? (gps.altEllipsoidMm - homeAltMm) / 1000.0f : -1000.0f;
   // MAVLink GPS_RAW_INT liefert keinen verlaesslichen Boden-/Flugstatus.
   // Daher Status "undeclared" statt einer Schaetzung aus Hoehe oder Geschwindigkeit.
   uint8_t status = 0;
@@ -118,11 +123,11 @@ void location(uint8_t *m) {
   put32(m + 5, ok ? gps.lat : 0);
   put32(m + 9, ok ? gps.lon : 0);
   put16(m + 13, 0); // Druckhoehe unbekannt
-  put16(m + 15, ok ? encAlt(gps.altMm / 1000.0f + GEOID_OFFSET_M) : 0);
+  put16(m + 15, encAlt(ok ? geoAltitude : -1000.0f));
   put16(m + 17, encAlt(height));
   uint64_t utc = 0;
   uint16_t stamp = 0xFFFF;
-  if (ok && utcUnixSeconds(utc)) stamp = (uint16_t)(((utc % 3600ULL) * 10ULL) / 1ULL);
+  if (ok && utcUnixSeconds(utc)) stamp = (uint16_t)((gps.unixUsec % 3600000000ULL) / 100000ULL);
   put16(m + 21, stamp); // Zehntelsekunden seit Beginn der UTC-Stunde
 }
 
@@ -150,7 +155,8 @@ void sendMessage(int type) {
 
   // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
   if (type == 0 && REMOTE_ID_ID[0] == 0) return;
-  if (type == 1 && (gps.fix < 3 || gps.sats < 4 || millis() - gps.ms >= 3000)) return;
+  if (type == 1 && (gps.fix < 3 || gps.sats < 4 || millis() - gps.ms >= 3000 ||
+                    !gps.altEllipsoidValid || gps.vel == 0xFFFF || gps.cog == 0xFFFF)) return;
   if (type == 4 && !haveHome) return;
   if (type == 5 && OPERATOR_ID[0] == 0) return;
 
@@ -188,7 +194,8 @@ void loop() {
     haveHome = true;
     homeLat = gps.lat;
     homeLon = gps.lon;
-    homeAltMm = gps.altMm;
+    if (!gps.altEllipsoidValid) return;
+    homeAltMm = gps.altEllipsoidMm;
   }
 
   static uint32_t last = 0, lastLog = 0;
