@@ -25,6 +25,8 @@ Gps gps = {};
 bool haveHome = false;
 int32_t homeLat, homeLon, homeAltMm;
 NimBLEAdvertising *adv = nullptr;
+bool advertisingRunning = false;
+int lastAdvertisedType = -1;
 
 // ---- MAVLink (v1 und v2), nur GPS_RAW_INT ----
 uint16_t crcAdd(uint16_t crc, uint8_t b) {
@@ -92,6 +94,20 @@ bool utcUnixSeconds(uint64_t &seconds) {
   return true;
 }
 
+bool locationUsable() {
+  return haveHome && gps.fix >= 3 && gps.sats != 255 && gps.sats >= 4 &&
+         millis() - gps.ms < 3000 && gps.altEllipsoidValid &&
+         gps.vel != 0xFFFF && gps.cog != 0xFFFF;
+}
+
+void stopStaleLocationAdvertisement() {
+  if (advertisingRunning && lastAdvertisedType == 1 && !locationUsable()) {
+    adv->stop();
+    advertisingRunning = false;
+    lastAdvertisedType = -1;
+  }
+}
+
 uint16_t encAlt(float m) {
   return (uint16_t)constrain((int)lroundf((m + 1000.0f) * 2.0f), 0, 65535);
 }
@@ -156,9 +172,14 @@ void sendMessage(int type) {
 
   // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
   if (type == 0 && REMOTE_ID_ID[0] == 0) return;
-  if (type == 1 && (!haveHome || gps.fix < 3 || gps.sats < 4 ||
-                    millis() - gps.ms >= 3000 || !gps.altEllipsoidValid ||
-                    gps.vel == 0xFFFF || gps.cog == 0xFFFF)) return;
+  if (type == 1 && !locationUsable()) {
+    if (advertisingRunning && lastAdvertisedType == 1) {
+      adv->stop();
+      advertisingRunning = false;
+      lastAdvertisedType = -1;
+    }
+    return;
+  }
   if (type == 4 && !haveHome) return;
   if (type == 5 && OPERATOR_ID[0] == 0) return;
 
@@ -171,6 +192,11 @@ void sendMessage(int type) {
   NimBLEAdvertisementData data;
   data.addData(b, sizeof(b));
   adv->setAdvertisementData(data);
+  if (!advertisingRunning) {
+    adv->start();
+    advertisingRunning = true;
+  }
+  lastAdvertisedType = type;
 }
 
 void setup() {
@@ -185,14 +211,14 @@ void setup() {
   adv->setMinInterval(160); // 100 ms
   adv->setMaxInterval(160);
 
-  sendMessage(0);
-  adv->start();
+  // Advertising startet erst, wenn eine gueltige Nachricht vorliegt.
 }
 
 void loop() {
   while (Serial1.available()) parseByte(Serial1.read());
+  stopStaleLocationAdvertisement();
 
-  if (!haveHome && gps.fix >= 3 && gps.sats >= 8 && gps.altEllipsoidValid &&
+  if (!haveHome && gps.fix >= 3 && gps.sats != 255 && gps.sats >= 8 && gps.altEllipsoidValid &&
       millis() - gps.ms < 3000) {
     homeLat = gps.lat;
     homeLon = gps.lon;
