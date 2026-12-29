@@ -70,15 +70,15 @@ void parseByte(uint8_t c) {
   memcpy(p, f + hdr, min(len, 60));
 
   memcpy(&gps.unixUsec, p, 8); // GPS_RAW_INT.time_usec; nur Unix-Zeitwerte werden spaeter akzeptiert
-  memcpy(&gps.lat, p + 8, 4);
-  memcpy(&gps.lon, p + 12, 4);
-  memcpy(&gps.altMm, p + 16, 4); // MSL altitude
+  gps.fix = p[8]; // fix_type
+  memcpy(&gps.lat, p + 9, 4);
+  memcpy(&gps.lon, p + 13, 4);
+  memcpy(&gps.altMm, p + 17, 4); // MSL altitude
+  memcpy(&gps.vel, p + 25, 2);
+  memcpy(&gps.cog, p + 27, 2);
+  gps.sats = p[29]; // satellites_visible
   gps.altEllipsoidValid = len >= 34;
   if (gps.altEllipsoidValid) memcpy(&gps.altEllipsoidMm, p + 30, 4); // MAVLink 2 extension: WGS84 ellipsoid altitude
-  memcpy(&gps.vel, p + 24, 2);
-  memcpy(&gps.cog, p + 26, 2);
-  gps.fix = p[28];
-  gps.sats = p[29];
   gps.ms = millis();
 }
 
