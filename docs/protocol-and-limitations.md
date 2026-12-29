@@ -1,39 +1,51 @@
 # Protokollstand und bekannte Grenzen
 
-> **Ausschließlich experimenteller Prototyp — nicht zertifiziert.**
->
-> Dieses Repository beschreibt keine zertifizierte, zugelassene oder als EU-konform bewertete Remote-ID-Lösung. Es wurde keine Konformitätsbewertung durchgeführt; es gibt für dieses Projekt keine EU-Konformitätserklärung und keine CE-Kennzeichnung. Die Aussendung von OpenDroneID-Nachrichten oder deren erfolgreiche Anzeige in einer Empfangs-App ist kein Zertifizierungs- oder Konformitätsnachweis. Die Software darf nicht als zertifiziert, zugelassen oder rechtskonform beworben, gekennzeichnet oder als solcher Nachweis verwendet werden.
-
-Dieses Repository ist ein Entwicklungsstand, keine zertifizierte Remote-ID-Lösung.
+> **Experimentell — nicht zertifiziert.** Diese Implementierung ist kein zertifiziertes oder als EU-konform bewertetes Produkt. Es gibt keine Konformitätsbewertung, EU-Konformitätserklärung oder CE-Kennzeichnung. Ein empfangbares OpenDroneID-Signal ist kein Konformitätsnachweis.
 
 ## Übertragungsumfang
 
-Die Firmware sendet keine herstellerspezifischen BLE-Erweiterungen und keine zusätzlichen Telemetriedaten wie Flugmodus, Akku, Satellitenzahl oder GPS-Qualität. Es werden ausschließlich OpenDroneID-Nachrichten verwendet.
+Die Firmware soll ausschließlich OpenDroneID-Nachrichten übertragen. Es werden keine zusätzlichen herstellerspezifischen BLE-Felder für Flugmodus, Akkustand, Satellitenzahl oder GPS-Qualitätswerte ergänzt.
 
-Die vorgesehenen Location-Daten umfassen Position, geodätische Höhe (WGS-84 HAE), Höhe relativ zum Startpunkt, Geschwindigkeit über Grund, Kurs über Grund und Zeitstempel. Ein Location-Datensatz wird erst gesendet, wenn ein Startpunkt gesetzt ist und die dafür benötigten GNSS-Werte aktuell und verfügbar sind. Die relative Höhe wird aus der geodätischen Höhe gegenüber diesem Startpunkt berechnet. Fehlende Pflichtwerte werden nicht durch erfundene Ersatzwerte wie Kurs 0° oder eine pauschale Geoid-Korrektur kaschiert.
+Die Betreiber-ID und interne Gerätekennung bleiben in beiden Sketches absichtlich leer. Deshalb werden Basic ID und Operator ID bei leerem Inhalt nicht als gültige Nachrichten ausgesendet. Eine intern gewählte Gerätekennung ist nicht automatisch eine ANSI/CTA-2063-A-Seriennummer.
 
-## Höhenbezug
+## BLE-Transport
 
-- **FC/MAVLink:** Die geodätische Höhe wird aus dem MAVLink-2-Erweiterungsfeld `GPS_RAW_INT.alt_ellipsoid` übernommen. Fehlt dieses Feld, sendet die Firmware keine Location-Nachricht. Es wird kein pauschaler Geoid-Offset angenommen.
-- **M10/NMEA:** Die geodätische Höhe wird aus GGA-MSL-Höhe plus GGA-Geoidseparation berechnet. Der Sketch wertet dafür das GGA-Feld 11 aus. Ohne frische Geoidseparation wird kein gültiger GNSS-Datensatz angenommen.
+Die Firmware richtet zwei Advertising-Sets ein, die jeweils dieselbe einzelne OpenDroneID-Nachricht ausstrahlen:
 
-## Zeitstempel
+- Legacy Advertising auf LE 1M PHY für die größtmögliche Kompatibilität mit herkömmlichen Smartphone-Scannern.
+- Extended Advertising auf LE Coded PHY als zusätzlicher Langstrecken-Empfangsweg für kompatible Scanner.
 
-- **FC/MAVLink:** `GPS_RAW_INT.time_usec` wird nur als UTC verwendet, wenn der Wert im plausiblen Unix-Zeitbereich liegt. Zeit seit Boot wird nicht als UTC interpretiert. Der Location-Zeitstempel berücksichtigt Zehntelsekunden.
-- **M10/NMEA:** Datum und UTC-Zeit stammen aus NMEA (typischerweise RMC); beide müssen gültig und aktuell sein.
+Die NimBLE-Erweiterung wird über ESP-IDF aktiviert (`CONFIG_BT_NIMBLE_EXT_ADV=y`); für zwei Advertising-Sets wird ein zusätzlicher Advertising-Satz konfiguriert. Coded PHY ist im Build aktiviert. Die genutzte öffentliche NimBLE-API bietet hier keine getrennte Auswahl bzw. Bestätigung von S=8 gegenüber S=2. Die tatsächlich ausgesendete Codierung muss daher mit geeigneter Empfangstechnik verifiziert werden. Nicht jedes Smartphone oder jede App kann Extended Advertising oder Coded PHY empfangen.
 
-## Identifikatoren und Konformität
+Beide Advertising-Sets sind nicht verbindbar und nicht scannbar. Die BLE-Sendeleistung bleibt zunächst auf 9 dBm. Eine Erhöhung muss unter Berücksichtigung von Modul, Antenne, Antennengewinn und zulässiger abgestrahlter Leistung separat bewertet werden.
 
-Die Felder `OPERATOR_ID` und `REMOTE_ID_ID` bleiben absichtlich leer. Deshalb werden Basic-ID- und Operator-ID-Nachrichten bei leerem Inhalt nicht ausgesendet. Eine intern vergebene Kennung ist nicht automatisch eine ANSI/CTA-2063-A-konforme Seriennummer. Keine Betreiber- oder Registrierungsdaten in dieses öffentliche Repository eintragen.
+## Datenquellen und Höhenbezug
 
-Eine belastbare Konformitätsbewertung erfordert zusätzlich die Prüfung des Betreiber-ID-Formats, einer gültigen und zulässigen Seriennummer, der BLE-Transportkodierung, der Sendeintervalle, der Genauigkeitskennzeichnungen, des tatsächlichen Startpunkt-Verhaltens und der einschlägigen EU-Anforderungen.
+### FC / MAVLink
 
-## Noch ausstehende Prüfungen
+- GPS-Daten stammen aus MAVLink-2 `GPS_RAW_INT`.
+- Die geodätische Höhe wird nur aus dem MAVLink-2-Erweiterungsfeld `alt_ellipsoid` übernommen.
+- Ohne gültiges Erweiterungsfeld wird keine Location-Nachricht gesendet.
+- UTC wird nur aus plausiblen Unix-Zeitwerten in `time_usec` abgeleitet; Boot-Zeit wird nicht als UTC interpretiert.
 
-- Arduino-/ESP32-Build beider Sketches.
-- Kontrolle der MAVLink-2-Nutzdaten des konkreten Betaflight-Builds, insbesondere `GPS_RAW_INT.alt_ellipsoid` und `time_usec`.
-- Kontrolle, dass der M10 GGA-NMEA-Datensatz Geoidseparation enthält und RMC Datum, UTC-Zeit, Geschwindigkeit und Kurs liefert.
-- BLE-Aufzeichnung und Dekodierung mit einem unabhängigen OpenDroneID-Empfänger.
-- Validierung aller Feldwerte, Zeitstempel, Aktualisierungsraten und Funkparameter.
+### M10 Standalone
 
-Bis diese Prüfungen abgeschlossen sind, ist das Projekt ausdrücklich ein nicht zertifizierter Prototyp.
+- Position, Geschwindigkeit, Kurs, Datum und Uhrzeit stammen aus NMEA.
+- Geodätische Höhe = GGA-MSL-Höhe + GGA-Geoidseparation.
+- Ohne aktuelle Geoidseparation wird keine Location-Nachricht gesendet.
+- Der Sketch verwendet den ESP-IDF-Port von TinyGPS++ als Komponente.
+
+## Build-System und Bibliotheken
+
+Beide Varianten verwenden ESP-IDF 5.5.2 mit Arduino-ESP32 3.3.7 als IDF-Komponente. BLE wird mit `h2zero/esp-nimble-cpp` 2.6.0 umgesetzt. Die bisherige Arduino-Bibliothek NimBLE-Arduino gehört nicht mehr zum Build. Die M10-Variante verwendet zusätzlich `cinderblocks/esp_tinygpsplusplus` 1.1.1.
+
+## Noch nicht nachgewiesen
+
+- Erfolgreicher ESP-IDF-Build beider Varianten.
+- Korrekte Konfiguration und gleichzeitiger Betrieb beider Advertising-Sets auf dem konkreten ESP32-C3-Modul.
+- Tatsächliche PHY-Codierung und Reichweite.
+- Empfang mit unterschiedlichen Android- und iOS-Geräten sowie unterschiedlichen Scan-Apps.
+- Korrekte Dekodierung und Aktualisierungsrate aller ausgesendeten OpenDroneID-Nachrichten.
+- Hardware- und Funkprüfung im eingebauten Zustand.
+
+Diese Liste ist bewusst als offen gekennzeichnet. Es werden keine erfolgreichen Builds, Hardwaretests, Reichweitenmessungen oder Konformitätsnachweise behauptet.
