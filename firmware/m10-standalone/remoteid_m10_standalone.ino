@@ -268,7 +268,9 @@ void setup() {
   Serial1.begin(GPS_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
 
   NimBLEDevice::init("");
-  NimBLEDevice::setPower(9);
+  bool powerSet = NimBLEDevice::setPower(9);
+  Serial.printf("BLE TX power: requested=9 dBm set=%s actual=%d dBm\n",
+                powerSet ? "OK" : "FEHLER", NimBLEDevice::getPower(NimBLETxPowerType::Advertise));
 
   adv = NimBLEDevice::getAdvertising();
   adv->setConnectableMode(BLE_GAP_CONN_MODE_NON);

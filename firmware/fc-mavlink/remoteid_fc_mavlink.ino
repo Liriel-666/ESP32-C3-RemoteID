@@ -20,6 +20,7 @@ struct Gps {
   uint32_t ms;
   uint64_t unixUsec;
   bool altEllipsoidValid;
+  uint8_t payloadLen;
 };
 Gps gps = {};
 bool haveHome = false;
@@ -78,6 +79,7 @@ void parseByte(uint8_t c) {
   memcpy(&gps.vel, p + 25, 2);
   memcpy(&gps.cog, p + 27, 2);
   gps.sats = p[29]; // satellites_visible
+  gps.payloadLen = (uint8_t)len;
   gps.altEllipsoidValid = len >= 34;
   if (gps.altEllipsoidValid) memcpy(&gps.altEllipsoidMm, p + 30, 4); // MAVLink 2 extension: WGS84 ellipsoid altitude
   gps.ms = millis();
@@ -214,7 +216,9 @@ void setup() {
   Serial1.begin(BAUD, SERIAL_8N1, RX_PIN, -1); // nur RX, kein ESP32-TX
 
   NimBLEDevice::init("");
-  NimBLEDevice::setPower(9);
+  bool powerSet = NimBLEDevice::setPower(9);
+  Serial.printf("BLE TX power: requested=9 dBm set=%s actual=%d dBm\n",
+                powerSet ? "OK" : "FEHLER", NimBLEDevice::getPower(NimBLETxPowerType::Advertise));
   adv = NimBLEDevice::getAdvertising();
   adv->setConnectableMode(BLE_GAP_CONN_MODE_NON);
   adv->setMinInterval(160); // 100 ms
@@ -247,8 +251,10 @@ void loop() {
 
   if (millis() - lastLog >= 1000) {
     lastLog = millis();
-    Serial.printf("fix=%u sats=%u home=%d lat=%ld lon=%ld ID=%s\n",
+    Serial.printf("fix=%u sats=%u home=%d lat=%ld lon=%ld mavlen=%u ellipsoid=%u alt_msl_mm=%ld alt_ellipsoid_mm=%ld ID=%s\n",
                   gps.fix, gps.sats, haveHome, (long)gps.lat, (long)gps.lon,
+                  gps.payloadLen, gps.altEllipsoidValid ? 1 : 0,
+                  (long)gps.altMm, (long)(gps.altEllipsoidValid ? gps.altEllipsoidMm : 0),
                   REMOTE_ID_ID);
   }
 }

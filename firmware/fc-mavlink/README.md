@@ -34,12 +34,12 @@ Danach in der Arduino IDE **Überprüfen** und anschließend **Hochladen** ausw�
 | TX1 | GPIO20 (RX) |
 | GND | GND |
 
-UART: 57600 Baud. ESP32-TX bleibt unverbunden. Der Flight Controller muss MAVLink 2 `GPS_RAW_INT` ausgeben. Für die geodätische Höhe wird das MAVLink-2-Erweiterungsfeld `alt_ellipsoid` benötigt. Ohne gültige Daten wird keine Location-Nachricht ausgesendet.
+UART: 57600 Baud. ESP32-TX bleibt unverbunden. Der Flight Controller muss MAVLink 2 `GPS_RAW_INT` ausgeben. Für die Location-Nachricht verlangt der Sketch das MAVLink-2-Erweiterungsfeld `alt_ellipsoid`; ohne dieses Feld wird keine Location-Nachricht ausgesendet. Die serielle Diagnose zeigt `mavlen`, `ellipsoid`, `alt_msl_mm` und `alt_ellipsoid_mm`. Damit lässt sich erkennen, ob die Erweiterung tatsächlich ankommt. **Wichtig:** Das Vorhandensein des Feldes beweist nicht, dass der Flight Controller den korrekten Höhenbezug liefert. Den Höhenwert mit der GPS-Dokumentation bzw. einer unabhängigen Messung abgleichen; MSL nicht ungeprüft als Ellipsoid-Höhe behandeln.
 
 ## BLE
 
-Diese Arduino-Version verwendet BLE Legacy Advertising auf 1M PHY. Extended Advertising/Coded PHY ist hier nicht aktiviert. Die Sendeleistung und tatsächliche Empfangsreichweite müssen am konkreten Board geprüft werden.
+Diese Arduino-Version verwendet BLE Legacy Advertising auf 1M PHY. Extended Advertising/Coded PHY ist hier nicht aktiviert. Der Sketch fordert 9 dBm an und gibt Erfolg sowie den vom BLE-Stack gemeldeten tatsächlichen Werbe-Sendewert im seriellen Monitor aus. Die tatsächliche Empfangsreichweite muss am konkreten Board geprüft werden.
 
-Betreiber-ID und interne Gerätekennung bleiben absichtlich leer. Deshalb werden Basic ID und Operator ID nicht als gültige Kennungsnachrichten ausgesendet.
+Betreiber-ID und interne Gerätekennung bleiben absichtlich leer. Basic ID und Operator ID werden deshalb unterdrückt. Location und System können bei gültigem GPS-Fix und gesetztem Home weiterhin ausgesendet werden.
 
 Der Sketch bleibt ein experimenteller Prototyp. Kompilieren und Hochladen sind keine Hardware-, Funk- oder Konformitätsprüfung.

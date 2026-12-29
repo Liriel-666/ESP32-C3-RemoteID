@@ -66,11 +66,11 @@ Für eine unabhängige Diagnose der tatsächlich empfangenen BLE-Service-Data-An
 
 ## Betreiber- und Gerätekennungen
 
-Die Felder für Betreiber-ID und interne Gerätekennung bleiben in den Sketches absichtlich leer. Keine persönlichen Registrierungsdaten in ein öffentliches Repository committen. Eine intern vergebene Kennung ist nicht automatisch eine ANSI/CTA-2063-A-Seriennummer.
+Die Felder für Betreiber-ID und interne Gerätekennung bleiben in den Sketches absichtlich leer. Deshalb werden **Basic ID und Operator ID unterdrückt**. **Location- und System-Nachrichten können trotzdem gesendet werden**, sobald GPS und Home gültig sind. Keine persönlichen Registrierungsdaten in ein öffentliches Repository committen. Eine intern vergebene Kennung ist nicht automatisch eine ANSI/CTA-2063-A-Seriennummer.
 
 ## Umfang der übertragenen Daten
 
-Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Akkustand, Satellitenzahl oder GPS-Qualitätswerte übertragen. Der Funkumfang beschränkt sich auf OpenDroneID-Nachrichten. Die Kennungsfelder bleiben bis zur bewussten Konfiguration leer.
+Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Akkustand, Satellitenzahl oder GPS-Qualitätswerte übertragen. Der Funkumfang beschränkt sich auf OpenDroneID-Nachrichten. Basic ID und Operator ID werden bei leeren Kennungen nicht gesendet; Location und System bleiben bei gültigem GPS/Home aktiv.
 
 ## Build- und Teststatus
 

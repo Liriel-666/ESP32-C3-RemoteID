@@ -6,11 +6,11 @@
 
 Die Firmware soll ausschließlich OpenDroneID-Nachrichten übertragen. Es werden keine zusätzlichen herstellerspezifischen BLE-Felder für Flugmodus, Akkustand, Satellitenzahl oder GPS-Qualitätswerte ergänzt.
 
-Die Betreiber-ID und interne Gerätekennung bleiben in beiden Sketches absichtlich leer. Deshalb werden Basic ID und Operator ID bei leerem Inhalt nicht als gültige Nachrichten ausgesendet. Eine intern gewählte Gerätekennung ist nicht automatisch eine ANSI/CTA-2063-A-Seriennummer.
+Die Betreiber-ID und interne Gerätekennung bleiben in beiden Sketches absichtlich leer. Deshalb werden Basic ID und Operator ID bei leerem Inhalt nicht ausgesendet. **Location- und System-Nachrichten bleiben davon unabhängig** und können bei gültigem GPS-Fix und gesetztem Home gesendet werden. Eine intern gewählte Gerätekennung ist nicht automatisch eine ANSI/CTA-2063-A-Seriennummer.
 
 ## BLE-Transport
 
-Die Arduino-Version verwendet BLE Legacy Advertising auf LE 1M PHY. Das ist der kompatible Standardweg für möglichst viele Smartphones und BLE-Scan-Apps.
+Die Arduino-Version verwendet BLE Legacy Advertising auf LE 1M PHY. Das ist der kompatible Standardweg für möglichst viele Smartphones und BLE-Scan-Apps. Beide Sketches prüfen außerdem den Rückgabewert von `setPower(9)` und melden den vom BLE-Stack gelesenen Werbe-Sendewert im seriellen Monitor. Eine höhere Sendeleistung oder Reichweite wird damit nicht zugesichert.
 
 Extended Advertising und LE Coded PHY sind in dieser Arduino-Version nicht aktiviert. Eine spätere Langstreckenvariante würde einen speziell konfigurierten ESP32-Build und geeignete Empfangstechnik erfordern. Es wird keine bestimmte Reichweite zugesichert.
 
@@ -30,6 +30,8 @@ Diese Schutzlogik ist statisch im Quellcode umgesetzt, aber noch nicht am realen
 - GPS-Daten stammen aus MAVLink-2 `GPS_RAW_INT`.
 - Die geodätische Höhe wird nur aus dem MAVLink-2-Erweiterungsfeld `alt_ellipsoid` übernommen.
 - Ohne gültiges Erweiterungsfeld wird keine Location-Nachricht gesendet.
+- Die FC-Seriellendiagnose zeigt `mavlen` (GPS_RAW_INT-Payload-Länge), `ellipsoid` (Erweiterungsfeld vorhanden), `alt_msl_mm` und `alt_ellipsoid_mm`. `mavlen` kleiner als 34 bzw. `ellipsoid=0` erklärt, warum Home/Location nicht verfügbar werden.
+- Ein vorhandenes `alt_ellipsoid`-Feld ist noch kein Beleg für einen korrekten Höhenbezug. Den Wert mit der GPS-Dokumentation bzw. einer unabhängigen Referenz prüfen; MSL nicht ungeprüft als Ellipsoid-Höhe übernehmen.
 - UTC wird nur aus plausiblen Unix-Zeitwerten in `time_usec` abgeleitet; Boot-Zeit wird nicht als UTC interpretiert.
 
 ### M10 Standalone
