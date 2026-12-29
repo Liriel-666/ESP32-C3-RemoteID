@@ -95,7 +95,7 @@ Der Upload überschreibt die bisherige Firmware auf dem ESP32-C3. Für die ander
 - Beide Sketches verwenden **BLE Legacy Advertising auf 1M PHY**. Das ist der Arduino-kompatible Übertragungsweg mit der breitesten Smartphone-Unterstützung.
 - Diese Arduino-Version aktiviert **kein BLE Extended Advertising / Coded PHY**. Dafür wäre ein speziell konfigurierter ESP32-Build nötig; das ist nicht Bestandteil dieser einfachen Arduino-Anleitung.
 - Die Betreiber-ID und die interne Gerätekennung bleiben absichtlich leer. Deshalb werden Basic ID und Operator ID nicht als gültige Kennungsnachrichten ausgesendet.
-- Beim M10-Sketch müssen Position, Höhe, Satellitenzahl und Geoidseparation aktuell und gültig sein. Geschwindigkeit und Kurs sind optional; wenn sie fehlen oder veraltet sind, werden sie als unbekannt codiert. Datum/Zeit ist ebenfalls optional: Ohne gültige UTC-Zeit wird der Zeitstempel als unbekannt übertragen.
+- Beim M10-Sketch müssen Position, Höhe, eine gültige GGA-Fixqualität, Satellitenzahl und Geoidseparation aktuell und gültig sein. Leere oder nicht numerische Geoidwerte werden verworfen. Geschwindigkeit und Kurs sind optional; wenn sie fehlen oder veraltet sind, werden sie als unbekannt codiert. Datum/Zeit ist ebenfalls optional: Ohne gültige UTC-Zeit wird der Zeitstempel als unbekannt übertragen.
 - Ein erfolgreiches Hochladen bedeutet nur, dass die Firmware auf dem ESP32 gespeichert wurde. Es bestätigt weder die korrekte Funkübertragung noch eine Zertifizierung oder rechtliche Konformität.
 
 ## 7. Häufige Upload- und Compile-Probleme
