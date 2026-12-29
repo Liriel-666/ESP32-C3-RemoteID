@@ -73,8 +73,9 @@ void location(uint8_t *m) {
   int dir = ok ? currentCourseDeg() : 361;
   double height = (ok && haveHome) ? gps.altitude.meters() - homeAltM : -1000.0;
 
-  // Status: 0 = unavailable, 1 = ground, 2 = airborne
-  uint8_t status = (!ok || !haveHome) ? 0 : ((height > 3.0 || speed > 3.0) ? 2 : 1);
+  // Ein GPS-Empfaenger allein kann Boden-/Flugstatus nicht zuverlaessig erkennen.
+  // Daher Status "undeclared" statt einer Schaetzung aus Hoehe oder Geschwindigkeit.
+  uint8_t status = 0;
 
   bool west = dir >= 180;
   bool mult = speed > 63.75;
@@ -99,7 +100,7 @@ void location(uint8_t *m) {
 
 void systemMsg(uint8_t *m) {
   m[0] = 0x42;
-  m[1] = 0x04; // EU-Systemnachricht, Pilotenposition = Startpunkt
+  m[1] = 0x00; // Startpunkt; Klassifizierung nicht deklariert
 
   int32_t lat = haveHome ? (int32_t)llround(homeLat * 1e7) : 0;
   int32_t lon = haveHome ? (int32_t)llround(homeLon * 1e7) : 0;
@@ -107,7 +108,7 @@ void systemMsg(uint8_t *m) {
   put32(m + 6, lon);
   put16(m + 10, 1);
 
-  m[17] = 0x10; // bestehende Kategorie-/Klassenbelegung aus Ausgangsversion
+  m[17] = 0x00; // Kategorie/Klasse nicht deklariert
   put16(m + 18, haveHome ? encAlt(homeAltM) : 0);
 }
 
@@ -122,6 +123,10 @@ void sendMessage(int type) {
   // BLE Manufacturer Specific Data, OpenDroneID
   uint8_t b[31] = {0x1E, 0x16, 0xFA, 0xFF, 0x0D};
   uint8_t *m = b + 6;
+
+  // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
+  if (type == 0 && REMOTE_ID_ID[0] == 0) return;
+  if (type == 5 && OPERATOR_ID[0] == 0) return;
 
   if (type == 0) basicId(m);
   else if (type == 1) location(m);
@@ -182,7 +187,7 @@ void loop() {
   if (millis() - lastTx >= 150) {
     lastTx = millis();
     uint8_t type = order[i++ % 6];
-    if (type != 5 || OPERATOR_ID[0] != '\0') sendMessage(type);
+    sendMessage(type);
   }
 
   if (millis() - lastLog >= 1000) {
