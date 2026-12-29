@@ -117,7 +117,29 @@ Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfigu
 - Beim M10-Sketch müssen Position, Höhe, eine gültige GGA-Fixqualität, Satellitenzahl und Geoidseparation aktuell und gültig sein. Leere oder nicht numerische Geoidwerte werden verworfen. Geschwindigkeit und Kurs sind optional; wenn sie fehlen oder veraltet sind, werden sie als unbekannt codiert. Datum/Zeit ist ebenfalls optional: Ohne gültige UTC-Zeit wird der Zeitstempel als unbekannt übertragen.
 - Ein erfolgreiches Hochladen bedeutet nur, dass die Firmware auf dem ESP32 gespeichert wurde. Es bestätigt weder die korrekte Funkübertragung noch eine Zertifizierung oder rechtliche Konformität.
 
-## 7. Häufige Upload- und Compile-Probleme
+## 7. Signierte OTA-Updates (Vorbereitung)
+
+Die Firmware enthält einen vorbereiteten Update-Endpunkt auf Basis der Signaturprüfung des Arduino-ESP32-Update-Systems. Die Prüfung verwendet RSA-PSS mit SHA-256. Die Firmware-App wird mit einer festen 512-Byte-Signaturzone ausgeliefert; der lokale Build-Assistent erzeugt dieses Format. FC/MAVLink und M10 verwenden getrennte Schlüssel. Ein Image der jeweils anderen Variante wird dadurch nicht akzeptiert.
+
+**Wichtig: Der öffentliche Schlüssel ist im Repository zunächst nur ein gesperrter Platzhalter.** OTA ist in normalen Arduino-IDE-Builds deaktiviert. Es wird erst im signierten Build aktiviert, nachdem ein echter öffentlicher Schlüssel erzeugt und in die jeweilige Firmware eingebettet wurde. Noch keine privaten Schlüssel erzeugen oder in GitHub hochladen.
+
+### Lokales Update-Werkzeug
+
+Voraussetzungen auf dem PC:
+- Python 3.10 oder neuer
+- Arduino CLI sowie ESP32-Boardpaket von Espressif
+- NimBLE-Arduino 2.x; zusätzlich TinyGPSPlus für M10
+- Python-Paket: `python -m pip install cryptography`
+
+Start: `python tools/remoteid_update_tool.py`
+
+Das Werkzeug ist für den lokalen PC vorgesehen. Es kann später getrennt je Variante RSA-2048-Schlüsselpaare erzeugen, die Sketches mit `UPDATE_SIGN` bauen und die App-Binärdatei mit RSA-PSS/SHA-256 signieren. Die privaten Schlüssel liegen ausschließlich im lokalen Ordner `keys/` (von Git ausgeschlossen); nur die daraus erzeugten öffentlichen Schlüssel-Header gehören in die Firmware. Die signierten `.bin`-Dateien werden im lokalen Ordner `release/` abgelegt und können anschließend manuell als GitHub-Release-Dateien veröffentlicht werden.
+
+Der ESP32 nimmt signierte Firmware über das Konfigurations-WLAN unter `/update` entgegen. `Update.end()` führt die Signaturprüfung durch, bevor die neue App-Partition aktiviert wird. Ein ungültiges oder unvollständiges Image wird abgelehnt. Secure Boot bleibt deaktiviert; USB-Flashen per Arduino IDE bleibt der normale Entwicklungsweg.
+
+**Grenzen der aktuellen Vorbereitung:** Bis echte Schlüssel erzeugt und eingesetzt sind, funktioniert kein OTA-Update. Die Signatur schützt die Firmwaredatei gegen unautorisierte Änderungen, ersetzt aber weder Secure Boot noch eine Konformitätsbewertung. Ein Anti-Downgrade-Schutz und ein automatischer GitHub-Release-Upload sind nicht Bestandteil dieser ersten Stufe.
+
+## 8. Häufige Upload- und Compile-Probleme
 
 **„NimBLEDevice.h: No such file or directory“**
 - NimBLE-Arduino von h2zero im Bibliotheksverwalter installieren.

@@ -1,0 +1,7 @@
+# Local signing keys and build outputs
+keys/
+build/
+release/
+.venv/
+__pycache__/
+*.py[cod]

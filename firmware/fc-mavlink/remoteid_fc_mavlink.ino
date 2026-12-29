@@ -7,6 +7,10 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <Preferences.h>
+#include "ota_public_key.h"
+#if defined(UPDATE_SIGN) && REMOTEID_OTA_PUBLIC_KEY_READY
+#include "RemoteIDOta.h"
+#endif
 
 // ---- Einstellungen ----
 const char OPERATOR_ID[] = "";          // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
@@ -38,6 +42,10 @@ int lastAdvertisedType = -1;
  // ---- WLAN-Konfiguration (nur waehrend des Konfigurationsfensters) ----
 WebServer configServer(80);
 Preferences configPrefs;
+#if defined(UPDATE_SIGN) && REMOTEID_OTA_PUBLIC_KEY_READY
+RemoteIDOta otaUpdater(configServer, OTA_PUBLIC_KEY, OTA_PUBLIC_KEY_LEN);
+bool otaReady = false;
+#endif
 char configuredOperatorId[21] = {0};
 char configuredRemoteId[21] = {0};
 bool configPortalActive = false;
@@ -85,6 +93,9 @@ void handleConfigRoot() {
   page += F("> Systemnachricht senden</label><button type='submit'>Speichern</button></form>"
             "<p><small>GPS, Location und Kennungsnachrichten bleiben aktiv. Leere IDs werden nicht gesendet.</small></p>"
             "</main></html>");
+#if defined(UPDATE_SIGN) && REMOTEID_OTA_PUBLIC_KEY_READY
+  if (otaReady) page.replace("</main>", "<p><a href='/update'>Signiertes Firmware-Update</a></p></main>");
+#endif
   configServer.send(200, "text/html; charset=utf-8", page);
 }
 
@@ -135,6 +146,10 @@ void startConfigPortal() {
   }
   configServer.on("/", HTTP_GET, handleConfigRoot);
   configServer.on("/save", HTTP_POST, handleConfigSave);
+#if defined(UPDATE_SIGN) && REMOTEID_OTA_PUBLIC_KEY_READY
+  otaReady = otaUpdater.begin();
+  if (!otaReady) Serial.println("OTA-Signaturpruefung konnte nicht initialisiert werden.");
+#endif
   configServer.begin();
   configPortalActive = true;
   Serial.printf("Konfigurations-WLAN: %s | http://192.168.4.1 | Passwort: im Sketch festgelegt\n",

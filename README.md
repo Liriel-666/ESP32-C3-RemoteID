@@ -99,8 +99,16 @@ Die Felder für Betreiber-ID und interne Gerätekennung bleiben in den Sketches 
 
 Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Akkustand, Satellitenzahl oder GPS-Qualitätswerte übertragen. Der Funkumfang beschränkt sich auf OpenDroneID-Nachrichten. Basic ID und Operator ID werden bei leeren Kennungen nicht gesendet; Location und System bleiben bei gültigem GPS/Home aktiv.
 
+## Signierte Firmware-Updates
+
+Für spätere Verteilung ist ein lokaler Build- und Signierweg vorbereitet. Die beiden Firmwarevarianten besitzen getrennte öffentliche Prüfschlüssel und getrennte Update-Endpunkte im Konfigurationsmenü. Die private Signatur bleibt auf dem Rechner des Betreibers; signierte App-Dateien können anschließend manuell als Assets eines öffentlichen GitHub Releases bereitgestellt werden.
+
+**Derzeit sind die Schlüssel noch Platzhalter und OTA bleibt deaktiviert.** Zuerst muss das lokale Werkzeug `tools/remoteid_update_tool.py` echte, getrennte RSA-2048-Schlüssel erzeugen und die öffentlichen Schlüssel in die Firmware-Header schreiben. Private Schlüssel niemals committen oder als Release hochladen. Secure Boot ist nicht aktiviert; USB-Upload über Arduino IDE bleibt möglich.
+
+Details und Voraussetzungen: [Signierte OTA-Updates in der Arduino-Anleitung](docs/arduino-setup.md#7-signierte-ota-updates-vorbereitung).
+
 ## Build- und Teststatus
 
-Die GitHub-Actions-Läufe [#87](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587543726) und [#88](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587752166) wurden erfolgreich abgeschlossen. In beiden Läufen waren die Arduino-Kompilierungen für **FC/MAVLink** und **M10 Standalone** sowie die Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests erfolgreich.
+Die GitHub-Actions-Läufe [#87](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587543726), [#88](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587752166) und [#90](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52589841423) wurden erfolgreich abgeschlossen. Der neue OTA-Code wird im aktuellen Lauf zusätzlich kompiliert. In beiden Läufen waren die Arduino-Kompilierungen für **FC/MAVLink** und **M10 Standalone** sowie die Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests erfolgreich.
 
 Ein erfolgreicher Compile ist **kein Hardwaretest** und kein Nachweis für korrekte GPS-Daten im Einbauzustand, tatsächliche Funkübertragung, Reichweite, Zertifizierung oder EU-Konformität.
