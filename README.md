@@ -52,7 +52,7 @@ Das Standard-Partitionsschema stellt nur rund 1,25 MiB für die App bereit. Das 
 
 ## WLAN-Konfiguration
 
-Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `RemoteID-C3-FC` (FC-Version) und `RemoteID-C3-M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.4.1** öffnen.
+Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `Remote ID EU ESP32 FC` (FC-Version) und `Remote ID EU ESP32 M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.4.1** öffnen.
 
 ### Vorschau des Webmenüs
 
@@ -66,7 +66,7 @@ Die Vorschau zeigt die gemeinsame Grundansicht mit beiden ID-Feldern und dem Sch
 - Das kompakte Webmenü erlaubt das Ändern von Remote-ID und Betreiber-ID sowie das Abschalten der optionalen Systemnachricht. Einstellungen werden im ESP32-NVS gespeichert.
 - GPS, Location und Kennungsnachrichten werden nicht über optionale Schalter deaktiviert. Leere Kennungen bleiben zulässig und werden nicht ausgesendet.
 - Beide bestehenden Firmwarevarianten erzeugen die Systemnachricht aus GPS/Home-Daten; deshalb gibt es diesen Schalter in beiden. FC-spezifische Zusatzdaten, die es im aktuellen Sketch noch nicht gibt, werden nicht vorgetäuscht oder in die M10-Version eingebaut.
-- Das WLAN-Passwort wird ausschließlich oben im jeweiligen Sketch unter `WIFI_AP_PASSWORD` eingestellt. Vor dem ersten Upload unbedingt `AENDERN123` durch ein eigenes Passwort mit mindestens acht Zeichen ersetzen. Das Repository ist öffentlich.
+- Das Standard-WLAN-Passwort lautet `Remote ID` (9 Zeichen). Es kann direkt im jeweiligen Webmenü unter **WLAN-Passwort** geändert werden. Ein leeres Passwortfeld lässt das bisherige Passwort unverändert. Ein neu gespeichertes Passwort wird beim nächsten Start des Hotspots aktiv und dauerhaft im ESP32-NVS gespeichert. FC- und M10-Gerät verwalten ihre Passwörter unabhängig voneinander. Das Repository ist öffentlich; ändere das Standardpasswort vor einem produktiven Einsatz.
 
 Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfiguration laufen WLAN-AP und BLE zeitgleich; BLE-Verhalten und Empfang können dadurch beeinflusst werden. Nach Abschalten des Hotspots bleibt WLAN aus.
 
