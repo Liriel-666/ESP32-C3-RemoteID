@@ -199,8 +199,9 @@ void sendMessage(int type) {
     return;
   }
   if (!adv->isAdvertising() && !adv->start()) {
-    advertisingRunning = false;
-    lastAdvertisedType = -1;
+    advertisingRunning = adv->isAdvertising();
+    if (advertisingRunning) lastAdvertisedType = type;
+    else lastAdvertisedType = -1;
     return;
   }
   advertisingRunning = adv->isAdvertising();
