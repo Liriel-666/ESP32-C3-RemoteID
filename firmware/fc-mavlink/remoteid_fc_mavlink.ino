@@ -448,6 +448,6 @@ void loop() {
                   gps.fix, gps.sats, haveHome, (long)gps.lat, (long)gps.lon,
                   gps.payloadLen, gps.altEllipsoidValid ? 1 : 0,
                   (long)gps.altMm, (long)(gps.altEllipsoidValid ? gps.altEllipsoidMm : 0),
-                  REMOTE_ID_ID);
+                  configuredRemoteId);
   }
 }
