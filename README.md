@@ -44,7 +44,11 @@ Die vollständige Anleitung enthält:
 | NimBLE-Arduino 2.x (h2zero) | Ja | Ja |
 | TinyGPSPlus (Mikal Hart) | Nein | Ja |
 
-Boardauswahl: **ESP32C3 Dev Module**. USB CDC On Boot: **Enabled**. Für den Betrieb muss die Versorgung zum konkreten ESP32-C3- und GPS-Board passen; Spannung und Logikpegel vor dem Anschluss anhand der jeweiligen Board-Dokumentation prüfen.
+Boardauswahl: **ESP32C3 Dev Module**. USB CDC On Boot: **Enabled**. Partition Scheme: **Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)**. Diese Einstellung ist für beide Sketches erforderlich; die CI verwendet dieselbe Partitionierung. Für den Betrieb muss die Versorgung zum konkreten ESP32-C3- und GPS-Board passen; Spannung und Logikpegel vor dem Anschluss anhand der jeweiligen Board-Dokumentation prüfen.
+
+### Flash-Partitionierung
+
+Das Standard-Partitionsschema stellt nur rund 1,25 MiB für die App bereit. Das ist bei 4 MB physischem Flash unnötig knapp. Das Schema **Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)** stellt pro OTA-App-Slot 1.966.080 Byte bereit und erhält zwei App-Slots für OTA. Die Firmware belegt dadurch nicht weniger tatsächlichen Flash; sie erhält aber deutlich mehr Platz innerhalb der App-Partition. NVS für die gespeicherten Einstellungen bleibt erhalten. Der Sketch verwendet kein SPIFFS-Dateisystem.
 
 ## WLAN-Konfiguration
 

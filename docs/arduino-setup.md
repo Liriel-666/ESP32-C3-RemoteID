@@ -24,9 +24,14 @@ ESP32-C3 per USB anschließen und einstellen:
 
 - **Board:** ESP32C3 Dev Module
 - **USB CDC On Boot:** Enabled
+- **Partition Scheme:** Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)
 - **Port:** den COM-Port (Windows) bzw. `/dev/...` (Linux/macOS) des ESP32-C3 auswählen
 
 Wenn dein Board einen separaten USB-UART-Adapter verwendet, kann der Port anders heißen. Bei Problemen den richtigen Port im Geräte-Manager bzw. in der Systemübersicht prüfen.
+
+### Warum diese Partitionierung?
+
+Das Standardprofil weist der App nur etwa 1,25 MiB zu. Mit 4 MB Flash ist das unnötig knapp. **Minimal SPIFFS** reserviert zwei App-Slots mit jeweils 1.966.080 Byte (OTA-fähig) und nur einen kleinen SPIFFS-Bereich. Die Konfigurationsdaten werden weiterhin in NVS gespeichert; SPIFFS wird vom Sketch nicht verwendet. Die Firmware-Datei selbst wird dadurch nicht kleiner, aber sie hat mehr Platz zum Wachsen. Für beide Varianten muss dieses Schema in der Arduino IDE ausgewählt werden; der GitHub-Build verwendet dieselbe Einstellung.
 
 ## 3. Sketch für Arduino IDE vorbereiten
 

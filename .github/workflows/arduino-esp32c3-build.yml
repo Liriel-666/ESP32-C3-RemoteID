@@ -42,7 +42,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/${{ matrix.sketch }}"
           cp "${{ matrix.source }}" "$RUNNER_TEMP/${{ matrix.sketch }}/${{ matrix.sketch }}.ino"
       - name: Compile ${{ matrix.variant }}
-        run: arduino-cli compile --fqbn esp32:esp32:esp32c3 "$RUNNER_TEMP/${{ matrix.sketch }}"
+        run: arduino-cli compile --fqbn esp32:esp32:esp32c3:PartitionScheme=min_spiffs,CDCOnBoot=cdc "$RUNNER_TEMP/${{ matrix.sketch }}"
 
   validate-monitor-tool:
     runs-on: ubuntu-latest
