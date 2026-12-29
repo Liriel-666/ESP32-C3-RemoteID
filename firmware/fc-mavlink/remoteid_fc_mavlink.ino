@@ -82,8 +82,8 @@ void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
 void put32(uint8_t *p, int32_t v)  { memcpy(p, &v, 4); }
 
 bool utcUnixSeconds(uint64_t &seconds) {
-  // MAVLink erlaubt Unix-Epoch ODER Zeit seit Boot. Nur plausible Unix-Werte verwenden.
-  if (gps.unixUsec < 1577836800000000ULL) return false; // vor 2020: nicht als UTC interpretieren
+  // MAVLink erlaubt Unix-Epoch ODER Zeit seit Boot. Nur frische, plausible Unix-Werte verwenden.
+  if (millis() - gps.ms >= 3000 || gps.unixUsec < 1577836800000000ULL) return false; // vor 2020: nicht als UTC interpretieren
   seconds = gps.unixUsec / 1000000ULL;
   return true;
 }
