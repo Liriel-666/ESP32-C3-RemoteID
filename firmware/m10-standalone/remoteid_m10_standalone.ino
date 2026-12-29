@@ -16,6 +16,7 @@
 
 #include <NimBLEDevice.h>
 #include <TinyGPSPlus.h>
+#include <stdlib.h>
 
 // ---- Einstellungen ----
 const char OPERATOR_ID[] = "";             // Betreiber-ID selbst eintragen
@@ -26,9 +27,16 @@ const long GPS_BAUD = 9600;                // M10 UART-Standard; ggf. an GPS-Kon
 
 // ---- GPS / Home ----
 TinyGPSPlus gps;
+// GGA field 11 is geoid separation: HAE = MSL altitude + geoid separation.
+// Register common u-blox NMEA talker IDs; only a fresh, valid value is accepted.
+TinyGPSCustom geoidGP(gps, "GPGGA", 11);
+TinyGPSCustom geoidGN(gps, "GNGGA", 11);
+TinyGPSCustom geoidGA(gps, "GAGGA", 11);
+TinyGPSCustom geoidGB(gps, "GBGGA", 11);
+TinyGPSCustom geoidGL(gps, "GLGGA", 11);
 bool haveHome = false;
 double homeLat = 0.0, homeLon = 0.0;
-double homeAltM = 0.0;
+double homeAltM = 0.0; // WGS84 ellipsoid height
 
 NimBLEAdvertising *adv = nullptr;
 
@@ -60,13 +68,37 @@ uint16_t encAlt(double meters) {
   return (uint16_t)constrain((meters + 1000.0) * 2.0, 0.0, 65535.0);
 }
 
+bool getGeoidSeparation(double &meters) {
+  if (geoidGN.isValid() && geoidGN.age() < 3000) meters = atof(geoidGN.value());
+  else if (geoidGP.isValid() && geoidGP.age() < 3000) meters = atof(geoidGP.value());
+  else if (geoidGA.isValid() && geoidGA.age() < 3000) meters = atof(geoidGA.value());
+  else if (geoidGB.isValid() && geoidGB.age() < 3000) meters = atof(geoidGB.value());
+  else if (geoidGL.isValid() && geoidGL.age() < 3000) meters = atof(geoidGL.value());
+  else return false;
+  return true;
+}
+
 bool gpsUsable() {
+  double geoidSeparation = 0.0;
   return gps.location.isValid() &&
          gps.location.age() < 3000 &&
          gps.altitude.isValid() &&
          gps.altitude.age() < 3000 &&
+         getGeoidSeparation(geoidSeparation) &&
          gps.satellites.isValid() &&
          gps.satellites.value() >= 4;
+}
+
+bool locationUsable() {
+  return gpsUsable() &&
+         gps.speed.isValid() && gps.speed.age() < 3000 &&
+         gps.course.isValid() && gps.course.age() < 3000;
+}
+
+double currentEllipsoidAltitudeM() {
+  double geoidSeparation = 0.0;
+  if (!gps.altitude.isValid() || !getGeoidSeparation(geoidSeparation)) return -1000.0;
+  return gps.altitude.meters() + geoidSeparation;
 }
 
 double currentSpeedMps() {
@@ -87,10 +119,11 @@ void basicId(uint8_t *m) {
 }
 
 void location(uint8_t *m) {
-  bool ok = gpsUsable();
+  bool ok = locationUsable();
   double speed = ok ? currentSpeedMps() : 255.0;
-  int dir = ok ? currentCourseDeg() : 361;
-  double height = (ok && haveHome) ? gps.altitude.meters() - homeAltM : -1000.0;
+  int dir = ok ? currentCourseDeg() : 0;
+  double geoAltitude = ok ? currentEllipsoidAltitudeM() : -1000.0;
+  double height = (ok && haveHome) ? geoAltitude - homeAltM : -1000.0;
 
   // Ein GPS-Empfaenger allein kann Boden-/Flugstatus nicht zuverlaessig erkennen.
   // Daher Status "undeclared" statt einer Schaetzung aus Hoehe oder Geschwindigkeit.
@@ -112,7 +145,7 @@ void location(uint8_t *m) {
   put32(m + 9, lon);
 
   put16(m + 13, 0); // barometrische Höhe nicht verfügbar
-  put16(m + 15, ok ? encAlt(gps.altitude.meters()) : 0);
+  put16(m + 15, encAlt(geoAltitude));
   put16(m + 17, encAlt(height));
   uint64_t utc = 0;
   uint16_t stamp = 0xFFFF;
@@ -131,7 +164,7 @@ void systemMsg(uint8_t *m) {
   put16(m + 10, 1);
 
   m[17] = 0x00; // Kategorie/Klasse nicht deklariert
-  put16(m + 18, haveHome ? encAlt(homeAltM) : 0);
+  put16(m + 18, encAlt(haveHome ? homeAltM : -1000.0));
   uint64_t utc = 0;
   put32(m + 20, utcUnixSeconds(utc) && utc >= 1546300800ULL ? (int32_t)(utc - 1546300800ULL) : -1); // Sekunden seit 2019-01-01 UTC
 }
@@ -150,7 +183,7 @@ void sendMessage(int type) {
 
   // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
   if (type == 0 && REMOTE_ID_ID[0] == 0) return;
-  if (type == 1 && !gpsUsable()) return;
+  if (type == 1 && !locationUsable()) return;
   if (type == 4 && !haveHome) return;
   if (type == 5 && OPERATOR_ID[0] == 0) return;
 
@@ -198,7 +231,8 @@ void loop() {
     haveHome = true;
     homeLat = gps.location.lat();
     homeLon = gps.location.lng();
-    homeAltM = gps.altitude.meters();
+    homeAltM = currentEllipsoidAltitudeM();
+    if (homeAltM <= -1000.0) { haveHome = false; return; }
 
     Serial.printf("Home gesetzt: %.7f, %.7f, Hoehe %.1f m\n",
                   homeLat, homeLon, homeAltM);
