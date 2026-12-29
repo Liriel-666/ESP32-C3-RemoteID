@@ -6,7 +6,7 @@ Dieses Repository ist ein Entwicklungsstand, keine zertifizierte Remote-ID-Lösu
 
 Die Firmware sendet keine herstellerspezifischen BLE-Erweiterungen und keine zusätzlichen Telemetriedaten wie Flugmodus, Akku, Satellitenzahl oder GPS-Qualität. Es werden ausschließlich OpenDroneID-Nachrichten verwendet.
 
-Die vorgesehenen Location-Daten umfassen Position, geodätische Höhe (WGS-84 HAE), Höhe relativ zum Startpunkt, Geschwindigkeit über Grund, Kurs über Grund und Zeitstempel. Ein Location-Datensatz wird nur gesendet, wenn die dafür benötigten GNSS-Werte aktuell und verfügbar sind. Fehlende Pflichtwerte werden nicht durch erfundene Ersatzwerte wie Kurs 0° oder eine pauschale Geoid-Korrektur kaschiert.
+Die vorgesehenen Location-Daten umfassen Position, geodätische Höhe (WGS-84 HAE), Höhe relativ zum Startpunkt, Geschwindigkeit über Grund, Kurs über Grund und Zeitstempel. Ein Location-Datensatz wird erst gesendet, wenn ein Startpunkt gesetzt ist und die dafür benötigten GNSS-Werte aktuell und verfügbar sind. Die relative Höhe wird aus der geodätischen Höhe gegenüber diesem Startpunkt berechnet. Fehlende Pflichtwerte werden nicht durch erfundene Ersatzwerte wie Kurs 0° oder eine pauschale Geoid-Korrektur kaschiert.
 
 ## Höhenbezug
 
