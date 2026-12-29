@@ -1,46 +1,47 @@
 # M10 Standalone
 
-> **EXPERIMENTELL — NICHT ZERTIFIZIERT**
->
-> Dieser Sketch ist ausschließlich experimentelle Entwicklungssoftware. Er ist kein zertifiziertes, zugelassenes oder als EU-konform bewertetes Remote-ID-System. Für dieses Projekt liegen keine Konformitätsbewertung, EU-Konformitätserklärung oder CE-Kennzeichnung vor. Weder der Sketch noch seine BLE-Aussendungen dürfen als Nachweis einer Zertifizierung, Zulassung oder rechtlichen Konformität dargestellt oder verwendet werden. Ein empfangbares/dekodierbares OpenDroneID-Signal beweist keine Zertifizierung. Verwendung und Prüfung erfolgen eigenverantwortlich.
+> **EXPERIMENTELL — NICHT ZERTIFIZIERT.** Keine Konformitätsbewertung, EU-Konformitätserklärung oder CE-Kennzeichnung. Ein empfangbares OpenDroneID-Signal ist kein Nachweis einer Zertifizierung oder rechtlichen Konformität.
 
 Sketch: `remoteid_m10_standalone.ino`
 
-## Funktion und Anschluss
+## Arduino IDE
 
-- ESP32-C3 liest NMEA direkt vom u-blox-M10-GPS; keine Verbindung zum DJI-Flugcontroller.
-- UART: 9600 Baud (an die tatsächliche GPS-Konfiguration anpassen).
-- GPS TX -> ESP32-C3 GPIO20 (RX).
-- ESP32-C3 GPIO21 (TX) -> GPS RX, falls GPS-Konfiguration über UART benötigt wird.
-- Gemeinsame Masse erforderlich.
-- Datum und UTC-Zeit stammen aus NMEA (typischerweise RMC).
-- Geschwindigkeit und Kurs über Grund müssen aktuell aus RMC verfügbar sein.
-- Die geodätische Höhe wird als GGA-MSL-Höhe plus GGA-Geoidseparation (Feld 11) berechnet. Der Sketch akzeptiert mehrere übliche u-blox-Talker-IDs (GP/GN/GA/GB/GL). Ohne aktuelle Geoidseparation wird keine Location-Nachricht gesendet.
-- Location-Nachrichten beginnen erst nach Setzen des Startpunkts; Höhe relativ zum Startpunkt wird aus der geodätischen Höhe berechnet.
+Benötigt:
+- Arduino IDE 2.x
+- ESP32-Boardpaket **esp32 by Espressif Systems**
+- Bibliothek **NimBLE-Arduino** von h2zero, Version 2.x
+- Bibliothek **TinyGPSPlus** von Mikal Hart
+
+### Einstellungen
+- Board: **ESP32C3 Dev Module**
+- USB CDC On Boot: **Enabled**
+- Port: den angeschlossenen ESP32-C3 auswählen
+
+Die Hauptdatei muss in einem gleichnamigen Sketch-Ordner liegen:
+
+```
+remoteid_m10_standalone/
+└── remoteid_m10_standalone.ino
+```
+
+Danach in der Arduino IDE **Überprüfen** und anschließend **Hochladen** auswählen. Die vollständige Schritt-für-Schritt-Anleitung steht in [Arduino IDE: Installation und Upload](../../docs/arduino-setup.md).
+
+## Anschluss und GPS-Daten
+
+| u-blox M10 | ESP32-C3 |
+|---|---|
+| TX | GPIO20 (RX) |
+| RX | GPIO21 (TX), optional |
+| GND | GND |
+
+UART: 9600 Baud als Sketch-Standard; tatsächliche GPS-Konfiguration prüfen. GPIO21 ist initialisiert, sendet aktuell aber keine Konfigurationsbefehle. Es besteht keine Verbindung zum DJI-Flugcontroller.
+
+Datum und UTC-Zeit stammen aus NMEA (typischerweise RMC). Geschwindigkeit und Kurs müssen aktuell vorliegen. Die geodätische Höhe wird aus GGA-MSL-Höhe plus GGA-Geoidseparation berechnet. Ohne aktuelle Geoidseparation wird keine Location-Nachricht gesendet.
 
 ## BLE
 
-Zwei Advertising-Sets senden dieselbe OpenDroneID-Nachricht:
-- Set 0: Legacy Advertising auf 1M PHY.
-- Set 1: Extended Advertising auf Coded PHY.
+Diese Arduino-Version verwendet BLE Legacy Advertising auf 1M PHY. Extended Advertising/Coded PHY ist hier nicht aktiviert. Die Sendeleistung und tatsächliche Empfangsreichweite müssen am konkreten Board geprüft werden.
 
-Beide Sets sind nicht verbindbar und nicht scannbar. Die Extended-Advertising-Funktion und mindestens zwei Advertising-Sets sind in `sdkconfig.defaults` aktiviert. Die Firmware wählt Coded PHY, bietet über die verwendete öffentliche NimBLE-API jedoch keine separate Einstellung oder Rückmeldung zur S=8-Codierung. Empfang und tatsächliche Codierung müssen daher mit geeigneter Hardware geprüft werden.
+Betreiber-ID und interne Gerätekennung bleiben absichtlich leer. Deshalb werden Basic ID und Operator ID nicht als gültige Kennungsnachrichten ausgesendet.
 
-## Build und Bibliotheken
-
-Voraussetzungen: ESP-IDF 5.5.2; der Component Manager lädt anhand von `main/idf_component.yml`:
-
-- Arduino-ESP32 3.3.7 als ESP-IDF-Komponente.
-- `h2zero/esp-nimble-cpp` 2.6.0 für BLE; NimBLE-Arduino wird in diesem Build nicht verwendet.
-- `cinderblocks/esp_tinygpsplusplus` 1.1.1 als ESP-IDF-Port von TinyGPS++.
-
-```sh
-cd firmware/m10-standalone
-idf.py set-target esp32c3
-idf.py build
-idf.py -p PORT flash monitor
-```
-
-GPIO21 ist initialisiert, sendet aber derzeit keine GPS-Konfigurationsbefehle.
-
-Der Sketch ist ein Prototyp. Vor Verwendung müssen NMEA-Ausgabe, Geoidseparation, Datum/Zeit, Geschwindigkeit, Kurs, Höhenbezug, beide BLE-Advertising-Sets und alle OpenDroneID-Felder am konkreten GPS-Modul geprüft werden. Es wird keine Aussage über Zertifizierung oder EU-Konformität getroffen.
+Der Sketch bleibt ein experimenteller Prototyp. Kompilieren und Hochladen sind keine Hardware-, Funk- oder Konformitätsprüfung.
