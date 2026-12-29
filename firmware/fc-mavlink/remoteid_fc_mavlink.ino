@@ -211,13 +211,16 @@ void parseByte(uint8_t c) {
   uint8_t p[60] = {0}; // MAVLink 2 darf Nullbytes am Ende kuerzen
   memcpy(p, f + hdr, min(len, 60));
 
-  memcpy(&gps.unixUsec, p, 8); // GPS_RAW_INT.time_usec; nur Unix-Zeitwerte werden spaeter akzeptiert
-  gps.fix = p[8]; // fix_type
-  memcpy(&gps.lat, p + 9, 4);
-  memcpy(&gps.lon, p + 13, 4);
-  memcpy(&gps.altMm, p + 17, 4); // MSL altitude
-  memcpy(&gps.vel, p + 25, 2);
-  memcpy(&gps.cog, p + 27, 2);
+  // MAVLink common.xml GPS_RAW_INT payload layout (byte offsets):
+  // time_usec 0, lat 8, lon 12, alt 16, eph 20, epv 22,
+  // vel 24, cog 26, fix_type 28, satellites_visible 29.
+  memcpy(&gps.unixUsec, p, 8); // time_usec; only plausible Unix values are used
+  memcpy(&gps.lat, p + 8, 4);
+  memcpy(&gps.lon, p + 12, 4);
+  memcpy(&gps.altMm, p + 16, 4); // MSL altitude
+  memcpy(&gps.vel, p + 24, 2);
+  memcpy(&gps.cog, p + 26, 2);
+  gps.fix = p[28]; // fix_type
   gps.sats = p[29]; // satellites_visible
   gps.payloadLen = (uint8_t)len;
   gps.altEllipsoidValid = len >= 34;
