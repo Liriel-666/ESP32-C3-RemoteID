@@ -93,7 +93,9 @@ void location(uint8_t *m) {
   float speed = ok && gps.vel != 0xFFFF ? gps.vel / 100.0f : 255.0f;
   int dir = ok && gps.cog != 0xFFFF ? (gps.cog / 100) % 360 : 361;
   float height = ok && haveHome ? (gps.altMm - homeAltMm) / 1000.0f : -1000.0f;
-  uint8_t status = !ok || !haveHome ? 0 : (height > 3 || speed > 3 ? 2 : 1);
+  // MAVLink GPS_RAW_INT liefert keinen verlaesslichen Boden-/Flugstatus.
+  // Daher Status "undeclared" statt einer Schaetzung aus Hoehe oder Geschwindigkeit.
+  uint8_t status = 0;
 
   bool west = dir >= 180;
   bool mult = speed > 63.75f;
@@ -113,11 +115,11 @@ void location(uint8_t *m) {
 
 void systemMsg(uint8_t *m) {
   m[0] = 0x42;
-  m[1] = 0x04; // EU-Systemnachricht, Pilotenposition = Startpunkt
+  m[1] = 0x00; // Startpunkt; Klassifizierung nicht deklariert
   put32(m + 2, haveHome ? homeLat : 0);
   put32(m + 6, haveHome ? homeLon : 0);
   put16(m + 10, 1);
-  m[17] = 0x10; // bestehende Einstellung aus dem Ausgangs-Sketch
+  m[17] = 0x00; // Kategorie/Klasse nicht deklariert
   put16(m + 18, haveHome ? encAlt(homeAltMm / 1000.0f + GEOID_OFFSET_M) : 0);
 }
 
@@ -130,6 +132,10 @@ void sendMessage(int type) {
   static uint8_t counter[6] = {0};
   uint8_t b[31] = {0x1E, 0x16, 0xFA, 0xFF, 0x0D};
   uint8_t *m = b + 6;
+
+  // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
+  if (type == 0 && REMOTE_ID_ID[0] == 0) return;
+  if (type == 5 && OPERATOR_ID[0] == 0) return;
 
   if (type == 0) basicId(m);
   else if (type == 1) location(m);
@@ -175,7 +181,7 @@ void loop() {
   if (millis() - last >= 150) {
     last = millis();
     int type = order[i++ % 6];
-    if (type != 5 || OPERATOR_ID[0]) sendMessage(type);
+    sendMessage(type);
   }
 
   if (millis() - lastLog >= 1000) {
