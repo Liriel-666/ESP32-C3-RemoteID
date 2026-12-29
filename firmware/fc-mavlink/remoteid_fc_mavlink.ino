@@ -15,7 +15,7 @@
 // ---- Einstellungen ----
 const char OPERATOR_ID[] = "";          // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
 const char REMOTE_ID_ID[] = "";          // Absichtlich leer; keine ANSI/CTA-Seriennummer
-const char CONFIG_AP_SSID[] = "RemoteID-C3-FC";
+const char CONFIG_AP_SSID[] = "Remote ID EU ESP32 FC";
 const char WIFI_AP_PASSWORD[] = "AENDERN123"; // Vor dem Upload individuell aendern (mind. 8 Zeichen)
 const int  RX_PIN = 20;                 // FC TX1 -> ESP32-C3 GPIO20 (RX)
 const long BAUD = 57600;
