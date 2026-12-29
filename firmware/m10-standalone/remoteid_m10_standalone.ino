@@ -268,8 +268,8 @@ void setup() {
   adv->setMinInterval(160); // 100 ms
   adv->setMaxInterval(160);
 
-  sendMessage(0);
   adv->start();
+  sendMessage(0); // Erst nach Advertising-Start senden, damit der Start keine RID-Daten ueberschreibt.
 
   Serial.println("Remote ID standalone gestartet; warte auf M10-NMEA...");
 }
