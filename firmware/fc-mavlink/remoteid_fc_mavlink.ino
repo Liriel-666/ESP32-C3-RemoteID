@@ -18,6 +18,7 @@ struct Gps {
   uint16_t vel, cog;
   uint8_t fix, sats;
   uint32_t ms;
+  uint64_t unixUsec;
 };
 Gps gps = {};
 bool haveHome = false;
@@ -65,6 +66,7 @@ void parseByte(uint8_t c) {
   uint8_t p[60] = {0}; // MAVLink 2 darf Nullbytes am Ende kuerzen
   memcpy(p, f + hdr, min(len, 60));
 
+  memcpy(&gps.unixUsec, p, 8); // GPS_RAW_INT.time_usec; nur Unix-Zeitwerte werden spaeter akzeptiert
   memcpy(&gps.lat, p + 8, 4);
   memcpy(&gps.lon, p + 12, 4);
   memcpy(&gps.altMm, p + 16, 4);
@@ -78,6 +80,13 @@ void parseByte(uint8_t c) {
 // ---- Open Drone ID ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
 void put32(uint8_t *p, int32_t v)  { memcpy(p, &v, 4); }
+
+bool utcUnixSeconds(uint64_t &seconds) {
+  // MAVLink erlaubt Unix-Epoch ODER Zeit seit Boot. Nur plausible Unix-Werte verwenden.
+  if (gps.unixUsec < 1577836800000000ULL) return false; // vor 2020: nicht als UTC interpretieren
+  seconds = gps.unixUsec / 1000000ULL;
+  return true;
+}
 
 uint16_t encAlt(float m) {
   return (uint16_t)constrain((m + 1000.0f) * 2.0f, 0.0f, 65535.0f);
@@ -111,7 +120,10 @@ void location(uint8_t *m) {
   put16(m + 13, 0); // Druckhoehe unbekannt
   put16(m + 15, ok ? encAlt(gps.altMm / 1000.0f + GEOID_OFFSET_M) : 0);
   put16(m + 17, encAlt(height));
-  put16(m + 21, 0xFFFF); // Zeitstempel unbekannt
+  uint64_t utc = 0;
+  uint16_t stamp = 0xFFFF;
+  if (ok && utcUnixSeconds(utc)) stamp = (uint16_t)(((utc % 3600ULL) * 10ULL) / 1ULL);
+  put16(m + 21, stamp); // Zehntelsekunden seit Beginn der UTC-Stunde
 }
 
 void systemMsg(uint8_t *m) {
@@ -122,6 +134,8 @@ void systemMsg(uint8_t *m) {
   put16(m + 10, 1);
   m[17] = 0x00; // Kategorie/Klasse nicht deklariert
   put16(m + 18, haveHome ? encAlt(homeAltMm / 1000.0f + GEOID_OFFSET_M) : 0);
+  uint64_t utc = 0;
+  put32(m + 20, utcUnixSeconds(utc) && utc >= 1546300800ULL ? (uint32_t)(utc - 1546300800ULL) : 0xFFFFFFFFUL); // Sekunden seit 2019-01-01 UTC
 }
 
 void operatorId(uint8_t *m) {
