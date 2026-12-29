@@ -136,6 +136,8 @@ void sendMessage(int type) {
 
   // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
   if (type == 0 && REMOTE_ID_ID[0] == 0) return;
+  if (type == 1 && (gps.fix < 3 || gps.sats < 4 || millis() - gps.ms >= 3000)) return;
+  if (type == 4 && !haveHome) return;
   if (type == 5 && OPERATOR_ID[0] == 0) return;
 
   if (type == 0) basicId(m);
