@@ -25,7 +25,6 @@ Gps gps = {};
 bool haveHome = false;
 int32_t homeLat, homeLon, homeAltMm;
 NimBLEAdvertising *adv = nullptr;
-NimBLEAdvertisementData advData; // Wiederverwendet: kein lokales Vector-Objekt pro Nachricht
 
 // ---- MAVLink (v1 und v2), nur GPS_RAW_INT ----
 uint16_t crcAdd(uint16_t crc, uint8_t b) {
@@ -153,16 +152,15 @@ void operatorId(uint8_t *m) {
 }
 
 bool publishAdvertisement(const uint8_t *bytes, size_t length) {
-  advData.clearData();
-  if (!advData.addData(bytes, length)) return false;
+  if (length > 31) return false;
 
-  // Datenaktualisierung im laufenden Advertising versuchen. Falls der Stack
-  // sie ablehnt, Advertising kurz stoppen, Daten setzen und wieder starten.
+  // Direkter NimBLE-Host-Aufruf mit festem 31-Byte-Puffer:
+  // vermeidet std::vector-Allokationen bei jedem Nachrichtenwechsel.
   bool wasAdvertising = adv->isAdvertising();
-  bool updated = adv->setAdvertisementData(advData);
+  bool updated = (ble_gap_adv_set_data(bytes, (int)length) == 0);
   if (!updated && wasAdvertising) {
     if (!adv->stop()) return false;
-    updated = adv->setAdvertisementData(advData);
+    updated = (ble_gap_adv_set_data(bytes, (int)length) == 0);
   }
 
   if (updated && !adv->isAdvertising()) return adv->start();
