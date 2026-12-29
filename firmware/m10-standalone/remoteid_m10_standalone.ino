@@ -45,7 +45,6 @@ double homeLat = 0.0, homeLon = 0.0;
 double homeAltM = 0.0; // WGS84 ellipsoid height
 
 NimBLEAdvertising *adv = nullptr;
-NimBLEAdvertisementData advData; // Wiederverwendet: kein lokales Vector-Objekt pro Nachricht
 
 // ---- OpenDroneID Hilfsfunktionen ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
@@ -209,16 +208,15 @@ void operatorId(uint8_t *m) {
 }
 
 bool publishAdvertisement(const uint8_t *bytes, size_t length) {
-  advData.clearData();
-  if (!advData.addData(bytes, length)) return false;
+  if (length > 31) return false;
 
-  // Datenaktualisierung im laufenden Advertising versuchen. Falls der Stack
-  // sie ablehnt, Advertising kurz stoppen, Daten setzen und wieder starten.
+  // Direkter NimBLE-Host-Aufruf mit festem 31-Byte-Puffer:
+  // vermeidet std::vector-Allokationen bei jedem Nachrichtenwechsel.
   bool wasAdvertising = adv->isAdvertising();
-  bool updated = adv->setAdvertisementData(advData);
+  bool updated = (ble_gap_adv_set_data(bytes, (int)length) == 0);
   if (!updated && wasAdvertising) {
     if (!adv->stop()) return false;
-    updated = adv->setAdvertisementData(advData);
+    updated = (ble_gap_adv_set_data(bytes, (int)length) == 0);
   }
 
   if (updated && !adv->isAdvertising()) return adv->start();
