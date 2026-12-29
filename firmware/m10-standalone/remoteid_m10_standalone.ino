@@ -92,9 +92,8 @@ bool gpsUsable() {
 }
 
 bool locationUsable() {
-  return gpsUsable() &&
-         gps.speed.isValid() && gps.speed.age() < 3000 &&
-         gps.course.isValid() && gps.course.age() < 3000;
+  // Position/altitude/fix must be valid; course and speed have explicit ODID unknown values.
+  return gpsUsable();
 }
 
 double currentEllipsoidAltitudeM() {
@@ -109,7 +108,7 @@ double currentSpeedMps() {
 }
 
 int currentCourseDeg() {
-  if (!gps.course.isValid() || gps.course.age() > 3000) return 0; // Kurs nicht verfuegbar; Genauigkeit bleibt unbekannt
+  if (!gps.course.isValid() || gps.course.age() >= 3000) return 361; // OpenDroneID: unknown direction
   int d = (int)round(gps.course.deg());
   return (d % 360 + 360) % 360;
 }
@@ -131,7 +130,7 @@ void basicId(uint8_t *m) {
 void location(uint8_t *m) {
   bool ok = locationUsable();
   double speed = ok ? currentSpeedMps() : 255.0;
-  int dir = ok ? currentCourseDeg() : 0;
+  int dir = ok ? currentCourseDeg() : 361;
   double geoAltitude = ok ? currentEllipsoidAltitudeM() : -1000.0;
   double height = (ok && haveHome) ? geoAltitude - homeAltM : -1000.0;
 
