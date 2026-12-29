@@ -38,6 +38,8 @@ double homeLat = 0.0, homeLon = 0.0;
 double homeAltM = 0.0; // WGS84 ellipsoid height
 
 NimBLEAdvertising *adv = nullptr;
+bool advertisingRunning = false;
+int lastAdvertisedType = -1;
 
 // ---- OpenDroneID Hilfsfunktionen ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
@@ -85,6 +87,7 @@ bool gpsUsable() {
          gps.altitude.age() < 3000 &&
          getGeoidSeparation(geoidSeparation) &&
          gps.satellites.isValid() &&
+         gps.satellites.age() < 3000 &&
          gps.satellites.value() >= 4;
 }
 
@@ -109,6 +112,14 @@ int currentCourseDeg() {
   if (!gps.course.isValid() || gps.course.age() > 3000) return 0; // Kurs nicht verfuegbar; Genauigkeit bleibt unbekannt
   int d = (int)round(gps.course.deg());
   return (d % 360 + 360) % 360;
+}
+
+void stopStaleLocationAdvertisement() {
+  if (advertisingRunning && lastAdvertisedType == 1 && !locationUsable()) {
+    adv->stop();
+    advertisingRunning = false;
+    lastAdvertisedType = -1;
+  }
 }
 
 void basicId(uint8_t *m) {
@@ -182,7 +193,14 @@ void sendMessage(int type) {
 
   // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
   if (type == 0 && REMOTE_ID_ID[0] == 0) return;
-  if (type == 1 && (!haveHome || !locationUsable())) return;
+  if (type == 1 && (!haveHome || !locationUsable())) {
+    if (advertisingRunning && lastAdvertisedType == 1) {
+      adv->stop();
+      advertisingRunning = false;
+      lastAdvertisedType = -1;
+    }
+    return;
+  }
   if (type == 4 && !haveHome) return;
   if (type == 5 && OPERATOR_ID[0] == 0) return;
 
@@ -196,6 +214,11 @@ void sendMessage(int type) {
   NimBLEAdvertisementData data;
   data.addData(b, sizeof(b));
   adv->setAdvertisementData(data);
+  if (!advertisingRunning) {
+    adv->start();
+    advertisingRunning = true;
+  }
+  lastAdvertisedType = type;
 }
 
 void setup() {
@@ -213,8 +236,7 @@ void setup() {
   adv->setMinInterval(160); // 100 ms
   adv->setMaxInterval(160);
 
-  sendMessage(0);
-  adv->start();
+  // Advertising startet erst, wenn eine gueltige Nachricht vorliegt.
 
   Serial.println("Remote ID standalone gestartet; warte auf M10-NMEA...");
 }
@@ -224,9 +246,10 @@ void loop() {
     char c = (char)Serial1.read();
     gps.encode(c);
   }
+  stopStaleLocationAdvertisement();
 
   // Home einmalig beim ersten brauchbaren GPS-Fix setzen.
-  if (!haveHome && gpsUsable() && gps.satellites.value() >= 8) {
+  if (!haveHome && gpsUsable() && gps.satellites.age() < 3000 && gps.satellites.value() >= 8) {
     haveHome = true;
     homeLat = gps.location.lat();
     homeLon = gps.location.lng();
