@@ -25,6 +25,7 @@ Gps gps = {};
 bool haveHome = false;
 int32_t homeLat, homeLon, homeAltMm;
 NimBLEAdvertising *adv = nullptr;
+NimBLEAdvertisementData advData; // Einmalige Datenstruktur, kein lokales Vector-Objekt pro Nachricht
 bool advertisingRunning = false;
 int lastAdvertisedType = -1;
 
@@ -189,9 +190,8 @@ void sendMessage(int type) {
   else operatorId(m);
 
   b[5] = counter[type]++;
-  NimBLEAdvertisementData data;
-  data.addData(b, sizeof(b));
-  if (!adv->setAdvertisementData(data)) {
+  advData.clearData();
+  if (!advData.addData(b, sizeof(b)) || !adv->setAdvertisementData(advData)) {
     // Bei einem BLE-Host-/Controllerfehler Advertising beenden und spaeter neu versuchen.
     adv->stop();
     advertisingRunning = adv->isAdvertising();
