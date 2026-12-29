@@ -86,7 +86,8 @@ void put32(uint8_t *p, int32_t v)  { memcpy(p, &v, 4); }
 
 bool utcUnixSeconds(uint64_t &seconds) {
   // MAVLink erlaubt Unix-Epoch ODER Zeit seit Boot. Nur frische, plausible Unix-Werte verwenden.
-  if (millis() - gps.ms >= 3000 || gps.unixUsec < 1577836800000000ULL) return false; // vor 2020: nicht als UTC interpretieren
+  if (millis() - gps.ms >= 3000 || gps.unixUsec < 1577836800000000ULL ||
+      gps.unixUsec >= 4102444800000000ULL) return false; // nur plausible Unix-UTC-Werte 2020 bis 2099
   seconds = gps.unixUsec / 1000000ULL;
   return true;
 }
@@ -138,7 +139,7 @@ void systemMsg(uint8_t *m) {
   put32(m + 6, haveHome ? homeLon : 0);
   put16(m + 10, 1);
   m[17] = 0x00; // Kategorie/Klasse nicht deklariert
-  put16(m + 18, haveHome ? encAlt(homeAltMm / 1000.0f + GEOID_OFFSET_M) : 0);
+  put16(m + 18, encAlt(haveHome ? homeAltMm / 1000.0f : -1000.0f));
   uint64_t utc = 0;
   put32(m + 20, utcUnixSeconds(utc) && utc >= 1546300800ULL ? (uint32_t)(utc - 1546300800ULL) : 0xFFFFFFFFUL); // Sekunden seit 2019-01-01 UTC
 }
@@ -190,12 +191,12 @@ void setup() {
 void loop() {
   while (Serial1.available()) parseByte(Serial1.read());
 
-  if (!haveHome && gps.fix >= 3 && gps.sats >= 8) {
-    haveHome = true;
+  if (!haveHome && gps.fix >= 3 && gps.sats >= 8 && gps.altEllipsoidValid &&
+      millis() - gps.ms < 3000) {
     homeLat = gps.lat;
     homeLon = gps.lon;
-    if (!gps.altEllipsoidValid) return;
     homeAltMm = gps.altEllipsoidMm;
+    haveHome = true;
   }
 
   static uint32_t last = 0, lastLog = 0;
