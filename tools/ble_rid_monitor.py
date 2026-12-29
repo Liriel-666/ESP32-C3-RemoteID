@@ -14,22 +14,14 @@ from typing import Optional
 
 from bleak import BleakScanner
 
-ODID_SERVICE_SUFFIX = "fffa"
+ODID_SERVICE_UUID_PREFIX = "0000fffa"
 ODID_MARKER = 0x0D
-MESSAGE_NAMES = {
-    0: "Basic ID",
-    1: "Location",
-    2: "Authentication",
-    3: "Self ID",
-    4: "System",
-    5: "Operator ID",
-}
 
 
 def find_odid_payload(service_data):
     for uuid, value in service_data.items():
         normalized = str(uuid).lower().replace("-", "")
-        if not normalized.endswith(ODID_SERVICE_SUFFIX):
+        if normalized != "fffa" and not normalized.startswith(ODID_SERVICE_UUID_PREFIX):
             continue
         data = bytes(value)
         # Service Data value: OpenDroneID marker, message counter, 25-byte message.
