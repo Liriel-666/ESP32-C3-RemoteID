@@ -51,6 +51,14 @@ class DecodeMessageTests(unittest.TestCase):
         self.assertIsNone(decoded["altitude_baro_m"])
         self.assertIsNone(decoded["timestamp_seconds_in_hour"])
 
+    def test_speed_multiplier_decoding(self):
+        message = bytearray(25)
+        message[0] = 0x12
+        message[1] = 0x01  # high-speed multiplier enabled
+        message[3] = 2
+        decoded = decode_message(message)
+        self.assertEqual(decoded["speed_mps"], 65.25)
+
     def test_vertical_speed_decoding(self):
         message = bytearray(25)
         message[0] = 0x12
