@@ -33,11 +33,18 @@ TinyGPSCustom geoidGN(gps, "GNGGA", 11);
 TinyGPSCustom geoidGA(gps, "GAGGA", 11);
 TinyGPSCustom geoidGB(gps, "GBGGA", 11);
 TinyGPSCustom geoidGL(gps, "GLGGA", 11);
+// GGA-Fixqualitaet (Feld 6): Koordinaten allein bedeuten noch keinen gueltigen Fix.
+TinyGPSCustom fixQualityGP(gps, "GPGGA", 6);
+TinyGPSCustom fixQualityGN(gps, "GNGGA", 6);
+TinyGPSCustom fixQualityGA(gps, "GAGGA", 6);
+TinyGPSCustom fixQualityGB(gps, "GBGGA", 6);
+TinyGPSCustom fixQualityGL(gps, "GLGGA", 6);
 bool haveHome = false;
 double homeLat = 0.0, homeLon = 0.0;
 double homeAltM = 0.0; // WGS84 ellipsoid height
 
 NimBLEAdvertising *adv = nullptr;
+NimBLEAdvertisementData advData; // Wiederverwendet: kein lokales Vector-Objekt pro Nachricht
 
 // ---- OpenDroneID Hilfsfunktionen ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
@@ -77,9 +84,19 @@ bool getGeoidSeparation(double &meters) {
   return true;
 }
 
+bool hasValidGgaFix() {
+  if (fixQualityGN.isValid() && fixQualityGN.age() < 3000) return atoi(fixQualityGN.value()) > 0;
+  if (fixQualityGP.isValid() && fixQualityGP.age() < 3000) return atoi(fixQualityGP.value()) > 0;
+  if (fixQualityGA.isValid() && fixQualityGA.age() < 3000) return atoi(fixQualityGA.value()) > 0;
+  if (fixQualityGB.isValid() && fixQualityGB.age() < 3000) return atoi(fixQualityGB.value()) > 0;
+  if (fixQualityGL.isValid() && fixQualityGL.age() < 3000) return atoi(fixQualityGL.value()) > 0;
+  return false;
+}
+
 bool gpsUsable() {
   double geoidSeparation = 0.0;
-  return gps.location.isValid() &&
+  return hasValidGgaFix() &&
+         gps.location.isValid() &&
          gps.location.age() < 3000 &&
          gps.altitude.isValid() &&
          gps.altitude.age() < 3000 &&
@@ -89,9 +106,9 @@ bool gpsUsable() {
 }
 
 bool locationUsable() {
-  return gpsUsable() &&
-         gps.speed.isValid() && gps.speed.age() < 3000 &&
-         gps.course.isValid() && gps.course.age() < 3000;
+  // Position und Hoehenbezug sind entscheidend. Kurs/Geschwindigkeit duerfen
+  // bei Stillstand fehlen und werden dann als OpenDroneID-unbekannt codiert.
+  return gpsUsable();
 }
 
 double currentEllipsoidAltitudeM() {
@@ -119,8 +136,10 @@ void basicId(uint8_t *m) {
 
 void location(uint8_t *m) {
   bool ok = locationUsable();
-  double speed = ok ? currentSpeedMps() : 255.0;
-  int dir = ok ? currentCourseDeg() : 0;
+  bool speedValid = gps.speed.isValid() && gps.speed.age() < 3000;
+  bool directionValid = gps.course.isValid() && gps.course.age() < 3000;
+  double speed = ok && speedValid ? currentSpeedMps() : 255.0;
+  int dir = directionValid ? currentCourseDeg() : 0;
   double geoAltitude = ok ? currentEllipsoidAltitudeM() : -1000.0;
   double height = (ok && haveHome) ? geoAltitude - homeAltM : -1000.0;
 
@@ -128,12 +147,13 @@ void location(uint8_t *m) {
   // Daher Status "undeclared" statt einer Schaetzung aus Hoehe oder Geschwindigkeit.
   uint8_t status = 0;
 
-  bool west = dir >= 180;
+  // OpenDroneID: unbekannter Kurs wird als 361 Grad codiert (181 + EW-Bit).
+  bool west = directionValid ? dir >= 180 : true;
   bool mult = speed > 63.75;
 
   m[0] = 0x12;
   m[1] = (status << 4) | (west ? 2 : 0) | (mult ? 1 : 0);
-  m[2] = west ? dir - 180 : dir;
+  m[2] = directionValid ? (west ? dir - 180 : dir) : 181;
   m[3] = mult ? (uint8_t)constrain((long)lround((speed - 63.75) / 0.75), 0L, 255L)
               : (uint8_t)constrain((long)lround(speed / 0.25), 0L, 255L);
   m[4] = 126; // Vertikalgeschwindigkeit unbekannt
@@ -173,6 +193,24 @@ void operatorId(uint8_t *m) {
   strncpy((char *)(m + 2), OPERATOR_ID, 20);
 }
 
+bool publishAdvertisement(const uint8_t *bytes, size_t length) {
+  advData.clearData();
+  if (!advData.addData(bytes, length)) return false;
+
+  // Datenaktualisierung im laufenden Advertising versuchen. Falls der Stack
+  // sie ablehnt, Advertising kurz stoppen, Daten setzen und wieder starten.
+  bool wasAdvertising = adv->isAdvertising();
+  bool updated = adv->setAdvertisementData(advData);
+  if (!updated && wasAdvertising) {
+    if (!adv->stop()) return false;
+    updated = adv->setAdvertisementData(advData);
+  }
+
+  if (updated && !adv->isAdvertising()) return adv->start();
+  if (!updated && wasAdvertising && !adv->isAdvertising()) adv->start();
+  return updated;
+}
+
 void sendMessage(int type) {
   static uint8_t counter[6] = {0};
 
@@ -193,9 +231,13 @@ void sendMessage(int type) {
 
   b[5] = counter[type]++;
 
-  NimBLEAdvertisementData data;
-  data.addData(b, sizeof(b));
-  adv->setAdvertisementData(data);
+  if (!publishAdvertisement(b, sizeof(b))) {
+    static uint32_t lastAdvError = 0;
+    if (millis() - lastAdvError >= 1000) {
+      lastAdvError = millis();
+      Serial.println("BLE-Warnung: Advertising-Daten konnten nicht aktualisiert werden");
+    }
+  }
 }
 
 void setup() {
