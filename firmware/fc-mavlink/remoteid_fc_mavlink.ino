@@ -42,6 +42,7 @@ char configuredOperatorId[21] = {0};
 char configuredRemoteId[21] = {0};
 bool configPortalActive = false;
 bool configClientSeen = false;
+bool systemMessageEnabled = true;
 uint32_t configStartedAt = 0;
 
 bool copyConfigArg(const String &value, char *target, size_t targetSize) {
@@ -69,18 +70,20 @@ String htmlEscape(const char *value) {
 
 void handleConfigRoot() {
   String page = F("<!doctype html><html lang='de'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                  "<meta charset='utf-8'><title>Remote ID Konfiguration</title>"
-                  "<style>body{font:16px sans-serif;max-width:560px;margin:2em auto;padding:0 1em;background:#f4f6f8}"
-                  "main{background:white;padding:1.4em;border-radius:12px}label{display:block;margin:1em 0 .3em}"
-                  "input{box-sizing:border-box;width:100%;padding:.7em;font-size:1em}button{margin-top:1.2em;padding:.8em 1.2em}"
-                  "small{color:#555}</style><main><h2>Remote ID – Konfiguration</h2>"
-                  "<p>Leere Kennungen werden nicht ausgesendet. Maximal 20 ASCII-Zeichen.</p>"
-                  "<form method='post' action='/save'><label>Remote-ID / Basic ID</label><input name='remote_id' maxlength='20' value='");
+                  "<meta charset='utf-8'><title>Remote ID</title>"
+                  "<style>body{font:16px sans-serif;max-width:420px;margin:1em auto;padding:0 12px;background:#f4f6f8}"
+                  "main{background:white;padding:16px;border-radius:8px}label{display:block;margin:12px 0 4px}"
+                  "input[type=text]{box-sizing:border-box;width:100%;padding:9px;font-size:16px}"
+                  ".opt{display:flex;align-items:center;gap:10px;margin:14px 0}button{padding:10px 16px;font-size:16px}</style>"
+                  "<main><h2>Remote ID</h2><form method='post' action='/save'>"
+                  "<label>Gerätekennung / Basic ID</label><input type='text' name='remote_id' maxlength='20' value='");
   page += htmlEscape(configuredRemoteId);
-  page += F("'><label>Betreiber-ID / Operator ID</label><input name='operator_id' maxlength='20' value='");
+  page += F("'><label>Betreiberkennung / Operator ID</label><input type='text' name='operator_id' maxlength='20' value='");
   page += htmlEscape(configuredOperatorId);
-  page += F("'><button type='submit'>Einstellungen speichern</button></form>"
-            "<p><small>Die Werte werden dauerhaft im ESP32 gespeichert. Das WLAN-Passwort wird im Arduino-Sketch festgelegt.</small></p>"
+  page += F("'><p>Optionale Zusatznachricht</p><label class='opt'><input type='checkbox' name='system_enabled' value='1'");
+  if (systemMessageEnabled) page += F(" checked");
+  page += F("> Systemnachricht senden</label><button type='submit'>Speichern</button></form>"
+            "<p><small>GPS, Location und Kennungsnachrichten bleiben aktiv. Leere IDs werden nicht gesendet.</small></p>"
             "</main></html>");
   configServer.send(200, "text/html; charset=utf-8", page);
 }
@@ -96,8 +99,10 @@ void handleConfigSave() {
   }
   memcpy(configuredRemoteId, newRemoteId, sizeof(configuredRemoteId));
   memcpy(configuredOperatorId, newOperatorId, sizeof(configuredOperatorId));
+  systemMessageEnabled = configServer.hasArg("system_enabled");
   configPrefs.putString("remote_id", configuredRemoteId);
   configPrefs.putString("operator_id", configuredOperatorId);
+  configPrefs.putBool("system_enabled", systemMessageEnabled);
   configServer.send(200, "text/html; charset=utf-8",
                     "<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
                     "<h2>Gespeichert</h2><p>Die Kennungen wurden dauerhaft gespeichert.</p><a href='/'>Zurueck</a>");
@@ -113,11 +118,12 @@ void stopConfigPortal() {
 }
 
 void startConfigPortal() {
-  snprintf(configuredRemoteId, sizeof(configuredRemoteId), "%s", configuredRemoteId);
+  configuredRemoteId[0] = '\0';
   snprintf(configuredOperatorId, sizeof(configuredOperatorId), "%s", OPERATOR_ID);
   configPrefs.begin("ridcfg", false);
   configPrefs.getString("remote_id", configuredRemoteId, sizeof(configuredRemoteId));
   configPrefs.getString("operator_id", configuredOperatorId, sizeof(configuredOperatorId));
+  systemMessageEnabled = configPrefs.getBool("system_enabled", true);
 
   configStartedAt = millis();
   configClientSeen = false;
@@ -302,7 +308,7 @@ void sendMessage(int type) {
     }
     return;
   }
-  if (type == 4 && !haveHome) return;
+  if (type == 4 && (!haveHome || !systemMessageEnabled)) return;
   if (type == 5 && configuredOperatorId[0] == 0) return;
 
   if (type == 0) basicId(m);

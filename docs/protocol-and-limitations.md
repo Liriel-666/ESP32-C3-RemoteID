@@ -15,8 +15,9 @@ Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspo
 - Ohne verbundenes WLAN-Gerät schaltet sich der Hotspot nach drei Minuten ab.
 - Sobald mindestens ein Gerät verbunden ist, bleibt der Hotspot aktiv.
 - Wird die Verbindung des letzten Geräts getrennt, wird der Hotspot sofort und ohne Nachfrist abgeschaltet.
-- Das Webmenü erlaubt das Ändern von Remote-ID und Betreiber-ID. Die Werte werden im ESP32-NVS gespeichert und bleiben auch nach einem Neustart erhalten.
-- Leere Kennungen bleiben zulässig und werden nicht ausgesendet.
+- Das kompakte Webmenü erlaubt das Ändern von Remote-ID und Betreiber-ID sowie das Abschalten der optionalen Systemnachricht. Einstellungen werden im ESP32-NVS gespeichert.
+- GPS, Location und Kennungsnachrichten werden nicht über optionale Schalter deaktiviert. Leere Kennungen bleiben zulässig und werden nicht ausgesendet.
+- Beide bestehenden Firmwarevarianten erzeugen die Systemnachricht aus GPS/Home-Daten; deshalb gibt es diesen Schalter in beiden. FC-spezifische Zusatzdaten, die es im aktuellen Sketch noch nicht gibt, werden nicht vorgetäuscht oder in die M10-Version eingebaut.
 - Das WLAN-Passwort wird ausschließlich oben im jeweiligen Sketch unter `WIFI_AP_PASSWORD` eingestellt. Vor dem ersten Upload unbedingt `AENDERN123` durch ein eigenes Passwort mit mindestens acht Zeichen ersetzen. Das Repository ist öffentlich.
 
 Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfiguration laufen WLAN-AP und BLE zeitgleich; BLE-Verhalten und Empfang können dadurch beeinflusst werden. Nach Abschalten des Hotspots bleibt WLAN aus.
