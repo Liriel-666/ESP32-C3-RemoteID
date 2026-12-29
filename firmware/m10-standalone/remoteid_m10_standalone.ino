@@ -36,6 +36,26 @@ NimBLEAdvertising *adv = nullptr;
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
 void put32(uint8_t *p, int32_t v) { memcpy(p, &v, 4); }
 
+// Gregorianisches Datum -> Unix-Tage, ohne timegm()/dynamische Speicherverwaltung.
+int64_t daysFromCivil(int y, unsigned m, unsigned d) {
+  y -= m <= 2;
+  const int era = (y >= 0 ? y : y - 399) / 400;
+  const unsigned yoe = (unsigned)(y - era * 400);
+  const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return (int64_t)era * 146097 + (int64_t)doe - 719468;
+}
+
+bool utcUnixSeconds(uint64_t &seconds) {
+  if (!gps.date.isValid() || !gps.time.isValid() ||
+      gps.date.age() > 3000 || gps.time.age() > 3000) return false;
+  const int y = gps.date.year();
+  if (y < 2020 || y > 2099) return false;
+  seconds = (uint64_t)(daysFromCivil(y, gps.date.month(), gps.date.day()) * 86400LL +
+             gps.time.hour() * 3600UL + gps.time.minute() * 60UL + gps.time.second());
+  return true;
+}
+
 uint16_t encAlt(double meters) {
   return (uint16_t)constrain((meters + 1000.0) * 2.0, 0.0, 65535.0);
 }
@@ -94,7 +114,10 @@ void location(uint8_t *m) {
   put16(m + 13, 0); // barometrische Höhe nicht verfügbar
   put16(m + 15, ok ? encAlt(gps.altitude.meters()) : 0);
   put16(m + 17, encAlt(height));
-  put16(m + 21, 0xFFFF); // Zeitstempel nicht verfügbar
+  uint64_t utc = 0;
+  uint16_t stamp = 0xFFFF;
+  if (ok && utcUnixSeconds(utc)) stamp = (uint16_t)((utc % 3600ULL) * 10ULL + gps.time.centisecond() / 10U);
+  put16(m + 21, stamp); // Zehntelsekunden seit Beginn der UTC-Stunde
 }
 
 void systemMsg(uint8_t *m) {
@@ -109,6 +132,8 @@ void systemMsg(uint8_t *m) {
 
   m[17] = 0x00; // Kategorie/Klasse nicht deklariert
   put16(m + 18, haveHome ? encAlt(homeAltM) : 0);
+  uint64_t utc = 0;
+  put32(m + 20, utcUnixSeconds(utc) && utc >= 1546300800ULL ? (int32_t)(utc - 1546300800ULL) : -1); // Sekunden seit 2019-01-01 UTC
 }
 
 void operatorId(uint8_t *m) {
