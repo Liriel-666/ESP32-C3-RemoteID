@@ -1,4 +1,4 @@
-// Remote ID Sender: ESP32-C3 + u-blox M10 GPS (direkt, ohne Flight Controller)
+// Remote ID Sender: ESP32-C3 + u-blox M10 GPS (direkt), BLE Legacy + Extended Coded PHY
 // Arduino IDE:
 //   Board: ESP32C3 Dev Module
 //   USB CDC On Boot: Enabled
@@ -8,46 +8,100 @@
 //
 // Anschluss:
 //   M10 TX  -> ESP32-C3 GPIO20 (RX)
+//   ESP32-C3 GPIO21 (TX) -> M10 RX (optional; derzeit keine Konfigurationsbefehle)
 //   M10 GND -> ESP32-C3 GND
-//   M10 RX  bleibt unbeschaltet (einseitiger Empfang)
 //
-// Selbstbau / nicht zertifiziert.
-// REMOTE_ID_ID ist eine frei vergebene interne Kennung, keine ANSI/CTA-Seriennummer.
+// Selbstbau / nicht zertifiziert. Betreiber- und Gerätekennung bleiben absichtlich leer.
 
+#include <Arduino.h>
 #include <NimBLEDevice.h>
+#include <NimBLEExtAdvertising.h>
 #include <TinyGPSPlus.h>
+#include <stdlib.h>
 
 // ---- Einstellungen ----
-const char OPERATOR_ID[] = "";             // Betreiber-ID selbst eintragen
-const char REMOTE_ID_ID[] = ""; // Frei vergebene Kennung
+const char OPERATOR_ID[] = "";             // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
+const char REMOTE_ID_ID[] = "";             // Absichtlich leer; keine ANSI/CTA-Seriennummer
 const int GPS_RX_PIN = 20;
-const int GPS_TX_PIN = 21;                 // M10 TX -> GPIO20
+const int GPS_TX_PIN = 21;                 // GPIO21 (TX) -> M10 RX, derzeit ungenutzt
 const long GPS_BAUD = 9600;                // M10 UART-Standard; ggf. an GPS-Konfiguration anpassen
 
 // ---- GPS / Home ----
 TinyGPSPlus gps;
+// GGA field 11 is geoid separation: HAE = MSL altitude + geoid separation.
+// Register common u-blox NMEA talker IDs; only a fresh, valid value is accepted.
+TinyGPSCustom geoidGP(gps, "GPGGA", 11);
+TinyGPSCustom geoidGN(gps, "GNGGA", 11);
+TinyGPSCustom geoidGA(gps, "GAGGA", 11);
+TinyGPSCustom geoidGB(gps, "GBGGA", 11);
+TinyGPSCustom geoidGL(gps, "GLGGA", 11);
 bool haveHome = false;
 double homeLat = 0.0, homeLon = 0.0;
-double homeAltM = 0.0;
-uint32_t lastGpsUpdate = 0;
+double homeAltM = 0.0; // WGS84 ellipsoid height
 
-NimBLEAdvertising *adv = nullptr;
+NimBLEExtAdvertising *adv = nullptr;
+NimBLEExtAdvertisement legacyAdvertisement(BLE_HCI_LE_PHY_1M, BLE_HCI_LE_PHY_1M);
+NimBLEExtAdvertisement codedAdvertisement(BLE_HCI_LE_PHY_CODED, BLE_HCI_LE_PHY_CODED);
 
 // ---- OpenDroneID Hilfsfunktionen ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
-void put32(uint8_t *p, int32_t v) { memcpy(p, &v, 4); }
+void put32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
+
+// Gregorianisches Datum -> Unix-Tage, ohne timegm()/dynamische Speicherverwaltung.
+int64_t daysFromCivil(int y, unsigned m, unsigned d) {
+  y -= m <= 2;
+  const int era = (y >= 0 ? y : y - 399) / 400;
+  const unsigned yoe = (unsigned)(y - era * 400);
+  const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return (int64_t)era * 146097 + (int64_t)doe - 719468;
+}
+
+bool utcUnixSeconds(uint64_t &seconds) {
+  if (!gps.date.isValid() || !gps.time.isValid() ||
+      gps.date.age() > 3000 || gps.time.age() > 3000) return false;
+  const int y = gps.date.year();
+  if (y < 2020 || y > 2099) return false;
+  seconds = (uint64_t)(daysFromCivil(y, gps.date.month(), gps.date.day()) * 86400LL +
+             gps.time.hour() * 3600UL + gps.time.minute() * 60UL + gps.time.second());
+  return true;
+}
 
 uint16_t encAlt(double meters) {
-  return (uint16_t)constrain((meters + 1000.0) * 2.0, 0.0, 65535.0);
+  return (uint16_t)constrain((long)lround((meters + 1000.0) * 2.0), 0L, 65535L);
+}
+
+bool getGeoidSeparation(double &meters) {
+  if (geoidGN.isValid() && geoidGN.age() < 3000) meters = atof(geoidGN.value());
+  else if (geoidGP.isValid() && geoidGP.age() < 3000) meters = atof(geoidGP.value());
+  else if (geoidGA.isValid() && geoidGA.age() < 3000) meters = atof(geoidGA.value());
+  else if (geoidGB.isValid() && geoidGB.age() < 3000) meters = atof(geoidGB.value());
+  else if (geoidGL.isValid() && geoidGL.age() < 3000) meters = atof(geoidGL.value());
+  else return false;
+  return true;
 }
 
 bool gpsUsable() {
+  double geoidSeparation = 0.0;
   return gps.location.isValid() &&
          gps.location.age() < 3000 &&
          gps.altitude.isValid() &&
          gps.altitude.age() < 3000 &&
+         getGeoidSeparation(geoidSeparation) &&
          gps.satellites.isValid() &&
          gps.satellites.value() >= 4;
+}
+
+bool locationUsable() {
+  return gpsUsable() &&
+         gps.speed.isValid() && gps.speed.age() < 3000 &&
+         gps.course.isValid() && gps.course.age() < 3000;
+}
+
+double currentEllipsoidAltitudeM() {
+  double geoidSeparation = 0.0;
+  if (!gps.altitude.isValid() || !getGeoidSeparation(geoidSeparation)) return -1000.0;
+  return gps.altitude.meters() + geoidSeparation;
 }
 
 double currentSpeedMps() {
@@ -56,7 +110,7 @@ double currentSpeedMps() {
 }
 
 int currentCourseDeg() {
-  if (!gps.course.isValid() || gps.course.age() > 3000) return 361;
+  if (!gps.course.isValid() || gps.course.age() > 3000) return 0; // Kurs nicht verfuegbar; Genauigkeit bleibt unbekannt
   int d = (int)round(gps.course.deg());
   return (d % 360 + 360) % 360;
 }
@@ -68,13 +122,15 @@ void basicId(uint8_t *m) {
 }
 
 void location(uint8_t *m) {
-  bool ok = gpsUsable();
+  bool ok = locationUsable();
   double speed = ok ? currentSpeedMps() : 255.0;
-  int dir = ok ? currentCourseDeg() : 361;
-  double height = (ok && haveHome) ? gps.altitude.meters() - homeAltM : -1000.0;
+  int dir = ok ? currentCourseDeg() : 0;
+  double geoAltitude = ok ? currentEllipsoidAltitudeM() : -1000.0;
+  double height = (ok && haveHome) ? geoAltitude - homeAltM : -1000.0;
 
-  // Status: 0 = unavailable, 1 = ground, 2 = airborne
-  uint8_t status = (!ok || !haveHome) ? 0 : ((height > 3.0 || speed > 3.0) ? 2 : 1);
+  // Ein GPS-Empfaenger allein kann Boden-/Flugstatus nicht zuverlaessig erkennen.
+  // Daher Status "undeclared" statt einer Schaetzung aus Hoehe oder Geschwindigkeit.
+  uint8_t status = 0;
 
   bool west = dir >= 180;
   bool mult = speed > 63.75;
@@ -82,8 +138,8 @@ void location(uint8_t *m) {
   m[0] = 0x12;
   m[1] = (status << 4) | (west ? 2 : 0) | (mult ? 1 : 0);
   m[2] = west ? dir - 180 : dir;
-  m[3] = mult ? (uint8_t)min((speed - 63.75) / 0.75, 255.0)
-              : (uint8_t)(speed / 0.25);
+  m[3] = mult ? (uint8_t)constrain((long)lround((speed - 63.75) / 0.75), 0L, 255L)
+              : (uint8_t)constrain((long)lround(speed / 0.25), 0L, 255L);
   m[4] = 126; // Vertikalgeschwindigkeit unbekannt
 
   int32_t lat = ok ? (int32_t)llround(gps.location.lat() * 1e7) : 0;
@@ -92,14 +148,17 @@ void location(uint8_t *m) {
   put32(m + 9, lon);
 
   put16(m + 13, 0); // barometrische Höhe nicht verfügbar
-  put16(m + 15, ok ? encAlt(gps.altitude.meters()) : 0);
+  put16(m + 15, encAlt(geoAltitude));
   put16(m + 17, encAlt(height));
-  put16(m + 21, 0xFFFF); // Zeitstempel nicht verfügbar
+  uint64_t utc = 0;
+  uint16_t stamp = 0xFFFF;
+  if (ok && utcUnixSeconds(utc)) stamp = (uint16_t)((utc % 3600ULL) * 10ULL + gps.time.centisecond() / 10U);
+  put16(m + 21, stamp); // Zehntelsekunden seit Beginn der UTC-Stunde
 }
 
 void systemMsg(uint8_t *m) {
   m[0] = 0x42;
-  m[1] = 0x04; // EU-Systemnachricht, Pilotenposition = Startpunkt
+  m[1] = 0x00; // Startpunkt; Klassifizierung nicht deklariert
 
   int32_t lat = haveHome ? (int32_t)llround(homeLat * 1e7) : 0;
   int32_t lon = haveHome ? (int32_t)llround(homeLon * 1e7) : 0;
@@ -107,8 +166,10 @@ void systemMsg(uint8_t *m) {
   put32(m + 6, lon);
   put16(m + 10, 1);
 
-  m[17] = 0x10; // bestehende Kategorie-/Klassenbelegung aus Ausgangsversion
-  put16(m + 18, haveHome ? encAlt(homeAltM) : 0);
+  m[17] = 0x00; // Kategorie/Klasse nicht deklariert
+  put16(m + 18, encAlt(haveHome ? homeAltM : -1000.0));
+  uint64_t utc = 0;
+  put32(m + 20, utcUnixSeconds(utc) && utc >= 1546300800ULL ? (uint32_t)(utc - 1546300800ULL) : 0xFFFFFFFFUL); // Sekunden seit 2019-01-01 UTC
 }
 
 void operatorId(uint8_t *m) {
@@ -123,6 +184,12 @@ void sendMessage(int type) {
   uint8_t b[31] = {0x1E, 0x16, 0xFA, 0xFF, 0x0D};
   uint8_t *m = b + 6;
 
+  // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
+  if (type == 0 && REMOTE_ID_ID[0] == 0) return;
+  if (type == 1 && (!haveHome || !locationUsable())) return;
+  if (type == 4 && !haveHome) return;
+  if (type == 5 && OPERATOR_ID[0] == 0) return;
+
   if (type == 0) basicId(m);
   else if (type == 1) location(m);
   else if (type == 4) systemMsg(m);
@@ -130,15 +197,24 @@ void sendMessage(int type) {
 
   b[5] = counter[type]++;
 
-  NimBLEAdvertisementData data;
-  data.addData(b, sizeof(b));
-  adv->setAdvertisementData(data);
+  // Beide Advertising-Sets tragen exakt dieselbe OpenDroneID-Nachricht.
+  // Vor dem Neusetzen stoppen, da NimBLE setInstanceData nur fuer inaktive Sets konfiguriert.
+  if (adv->isActive(0)) adv->stop(0);
+  if (adv->isActive(1)) adv->stop(1);
+
+  legacyAdvertisement.setData(b, sizeof(b));
+  codedAdvertisement.setData(b, sizeof(b));
+
+  bool legacyReady = adv->setInstanceData(0, legacyAdvertisement);
+  bool codedReady = adv->setInstanceData(1, codedAdvertisement);
+  if (legacyReady) adv->start(0);
+  if (codedReady) adv->start(1);
 }
 
 void setup() {
   Serial.begin(115200);
 
-  // Nur RX aktiv; ESP32 sendet nichts zum GPS-Modul.
+  // RX und TX initialisieren; TX wird derzeit nicht fuer GPS-Konfiguration verwendet.
   Serial1.setRxBufferSize(1024);
   Serial1.begin(GPS_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
 
@@ -146,12 +222,27 @@ void setup() {
   NimBLEDevice::setPower(9);
 
   adv = NimBLEDevice::getAdvertising();
-  adv->setConnectableMode(BLE_GAP_CONN_MODE_NON);
-  adv->setMinInterval(160); // 100 ms
-  adv->setMaxInterval(160);
 
+  // Set 0: BLE Legacy 1M fuer breite Smartphone-Kompatibilitaet.
+  legacyAdvertisement.setLegacyAdvertising(true);
+  legacyAdvertisement.setConnectable(false);
+  legacyAdvertisement.setScannable(false);
+  legacyAdvertisement.setPrimaryPhy(BLE_HCI_LE_PHY_1M);
+  legacyAdvertisement.setSecondaryPhy(BLE_HCI_LE_PHY_1M);
+  legacyAdvertisement.setMinInterval(160); // 100 ms
+  legacyAdvertisement.setMaxInterval(160);
+
+  // Set 1: BLE Extended Advertising auf Coded PHY fuer kompatible Long-Range-Empfaenger.
+  codedAdvertisement.setLegacyAdvertising(false);
+  codedAdvertisement.setConnectable(false);
+  codedAdvertisement.setScannable(false);
+  codedAdvertisement.setPrimaryPhy(BLE_HCI_LE_PHY_CODED);
+  codedAdvertisement.setSecondaryPhy(BLE_HCI_LE_PHY_CODED);
+  codedAdvertisement.setMinInterval(160); // 100 ms
+  codedAdvertisement.setMaxInterval(160);
+
+  // Noch keine Advertising-Sets starten: Kennungen sind leer und GPS kann noch fehlen.
   sendMessage(0);
-  adv->start();
 
   Serial.println("Remote ID standalone gestartet; warte auf M10-NMEA...");
 }
@@ -159,7 +250,7 @@ void setup() {
 void loop() {
   while (Serial1.available()) {
     char c = (char)Serial1.read();
-    if (gps.encode(c)) lastGpsUpdate = millis();
+    gps.encode(c);
   }
 
   // Home einmalig beim ersten brauchbaren GPS-Fix setzen.
@@ -167,7 +258,8 @@ void loop() {
     haveHome = true;
     homeLat = gps.location.lat();
     homeLon = gps.location.lng();
-    homeAltM = gps.altitude.meters();
+    homeAltM = currentEllipsoidAltitudeM();
+    if (homeAltM <= -1000.0) { haveHome = false; return; }
 
     Serial.printf("Home gesetzt: %.7f, %.7f, Hoehe %.1f m\n",
                   homeLat, homeLon, homeAltM);
@@ -182,7 +274,7 @@ void loop() {
   if (millis() - lastTx >= 150) {
     lastTx = millis();
     uint8_t type = order[i++ % 6];
-    if (type != 5 || OPERATOR_ID[0] != '\0') sendMessage(type);
+    sendMessage(type);
   }
 
   if (millis() - lastLog >= 1000) {
