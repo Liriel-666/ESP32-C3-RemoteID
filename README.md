@@ -74,7 +74,7 @@ Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Ak
 
 ## Build- und Teststatus
 
-Der GitHub-Actions-Lauf [#80](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52567053331) auf `main` ist erfolgreich abgeschlossen:
+Der GitHub-Actions-Lauf [#83](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52569586393) auf `main` ist erfolgreich abgeschlossen:
 
 - FC/MAVLink: Arduino-Compile erfolgreich.
 - M10 Standalone: Arduino-Compile erfolgreich.
