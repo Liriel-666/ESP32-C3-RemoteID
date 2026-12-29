@@ -36,12 +36,15 @@ Die vollständige Anleitung enthält:
 
 | Komponente | FC/MAVLink | M10 Standalone |
 |---|---:|---:|
+| ESP32-C3-Board + USB-Datenkabel | Ja | Ja |
+| Flight Controller mit GPS und MAVLink-2-Ausgabe | Ja | Nein |
+| u-blox-M10-GPS-Modul mit UART/NMEA | Nein | Ja |
 | Arduino IDE 2.x | Ja | Ja |
 | ESP32-Boardpaket von Espressif Systems | Ja | Ja |
 | NimBLE-Arduino 2.x (h2zero) | Ja | Ja |
 | TinyGPSPlus (Mikal Hart) | Nein | Ja |
 
-Boardauswahl: **ESP32C3 Dev Module**. USB CDC On Boot: **Enabled**.
+Boardauswahl: **ESP32C3 Dev Module**. USB CDC On Boot: **Enabled**. Für den Betrieb muss die Versorgung zum konkreten ESP32-C3- und GPS-Board passen; Spannung und Logikpegel vor dem Anschluss anhand der jeweiligen Board-Dokumentation prüfen.
 
 ## WLAN-Konfiguration
 
@@ -94,6 +97,6 @@ Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Ak
 
 ## Build- und Teststatus
 
-Der aktuelle GitHub-Actions-Lauf [#87](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587543726) für den Menü-Stand auf `main` wird ausgeführt. Die Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests sind bereits erfolgreich; die Arduino-Kompilierung beider Firmwarevarianten ist noch nicht abgeschlossen.
+Die GitHub-Actions-Läufe [#87](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587543726) und [#88](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587752166) wurden erfolgreich abgeschlossen. In beiden Läufen waren die Arduino-Kompilierungen für **FC/MAVLink** und **M10 Standalone** sowie die Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests erfolgreich.
 
-Der vorherige Stand [#86](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52585678667) wurde erfolgreich kompiliert. Ein erfolgreicher Build des neuen Menü-Stands wird erst nach Abschluss von Lauf #87 bestätigt. Auch ein erfolgreicher Compile ist **kein Hardwaretest** und kein Nachweis für korrekte GPS-Daten im Einbauzustand, tatsächliche Funkübertragung, Reichweite, Zertifizierung oder EU-Konformität.
+Ein erfolgreicher Compile ist **kein Hardwaretest** und kein Nachweis für korrekte GPS-Daten im Einbauzustand, tatsächliche Funkübertragung, Reichweite, Zertifizierung oder EU-Konformität.
