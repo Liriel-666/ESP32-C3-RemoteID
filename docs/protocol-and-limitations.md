@@ -7,7 +7,7 @@ Vor einer belastbaren Konformitätsbewertung sind mindestens zu prüfen:
 - korrekte OpenDroneID-Nachrichtenfelder und BLE-Transportkodierung,
 - eindeutige und zulässige Basic-ID / Seriennummer,
 - Betreiber-ID-Format und gegebenenfalls landesspezifischer Verifizierungscode,
-- gültige Zeitstempel und Aktualisierungsraten,
+- gültige Zeitstempel und Aktualisierungsraten (FC: MAVLink `GPS_RAW_INT.time_usec` nur bei Unix-UTC-Zeitbasis; M10: NMEA-Datum plus UTC-Zeit),
 - GNSS-Höhenbezug (MSL gegenüber WGS84-Höhe über Ellipsoid),
 - Genauigkeits- und Unbekannt-Kennzeichnungen,
 - Operator-Position und deren Typ,
