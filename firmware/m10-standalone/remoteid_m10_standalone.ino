@@ -29,7 +29,6 @@ TinyGPSPlus gps;
 bool haveHome = false;
 double homeLat = 0.0, homeLon = 0.0;
 double homeAltM = 0.0;
-uint32_t lastGpsUpdate = 0;
 
 NimBLEAdvertising *adv = nullptr;
 
