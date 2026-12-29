@@ -36,7 +36,7 @@ def decode_message(message: bytes) -> dict:
         flags = data[1]
         direction = data[2] + (180 if flags & 0x02 else 0)
         speed_raw = data[3]
-        speed = speed_raw * (0.75 if flags & 0x01 else 0.25)
+        speed = speed_raw * 0.75 + 63.75 if flags & 0x01 else speed_raw * 0.25
         lat = struct.unpack_from("<i", data, 5)[0] / 1e7
         lon = struct.unpack_from("<i", data, 9)[0] / 1e7
         timestamp = struct.unpack_from("<H", data, 21)[0]
