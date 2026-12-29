@@ -25,6 +25,7 @@ Gps gps = {};
 bool haveHome = false;
 int32_t homeLat, homeLon, homeAltMm;
 NimBLEAdvertising *adv = nullptr;
+NimBLEAdvertisementData advData; // Wiederverwendet: kein lokales Vector-Objekt pro Nachricht
 
 // ---- MAVLink (v1 und v2), nur GPS_RAW_INT ----
 uint16_t crcAdd(uint16_t crc, uint8_t b) {
@@ -105,7 +106,8 @@ void basicId(uint8_t *m) {
 void location(uint8_t *m) {
   bool ok = gps.fix >= 3 && millis() - gps.ms < 3000;
   float speed = gps.vel != 0xFFFF ? gps.vel / 100.0f : 255.0f;
-  int dir = gps.cog != 0xFFFF ? ((gps.cog + 50U) / 100U) % 360U : 0;
+  bool directionValid = gps.cog != 0xFFFF;
+  int dir = directionValid ? ((gps.cog + 50U) / 100U) % 360U : 0;
   float geoAltitude = gps.altEllipsoidValid ? gps.altEllipsoidMm / 1000.0f : -1000.0f;
   float height = (ok && haveHome && gps.altEllipsoidValid)
                    ? (gps.altEllipsoidMm - homeAltMm) / 1000.0f : -1000.0f;
@@ -113,11 +115,12 @@ void location(uint8_t *m) {
   // Daher Status "undeclared" statt einer Schaetzung aus Hoehe oder Geschwindigkeit.
   uint8_t status = 0;
 
-  bool west = dir >= 180;
+  // OpenDroneID: unbekannter Kurs wird als 361 Grad codiert (181 + EW-Bit).
+  bool west = directionValid ? dir >= 180 : true;
   bool mult = speed > 63.75f;
   m[0] = 0x12;
   m[1] = (status << 4) | (west ? 2 : 0) | (mult ? 1 : 0);
-  m[2] = west ? dir - 180 : dir;
+  m[2] = directionValid ? (west ? dir - 180 : dir) : 181;
   m[3] = mult ? (uint8_t)constrain((int)lroundf((speed - 63.75f) / 0.75f), 0, 255)
               : (uint8_t)constrain((int)lroundf(speed / 0.25f), 0, 255);
   m[4] = 126; // Vertikalgeschwindigkeit unbekannt
@@ -149,6 +152,24 @@ void operatorId(uint8_t *m) {
   memcpy(m + 2, OPERATOR_ID, strnlen(OPERATOR_ID, 20));
 }
 
+bool publishAdvertisement(const uint8_t *bytes, size_t length) {
+  advData.clearData();
+  if (!advData.addData(bytes, length)) return false;
+
+  // Datenaktualisierung im laufenden Advertising versuchen. Falls der Stack
+  // sie ablehnt, Advertising kurz stoppen, Daten setzen und wieder starten.
+  bool wasAdvertising = adv->isAdvertising();
+  bool updated = adv->setAdvertisementData(advData);
+  if (!updated && wasAdvertising) {
+    if (!adv->stop()) return false;
+    updated = adv->setAdvertisementData(advData);
+  }
+
+  if (updated && !adv->isAdvertising()) return adv->start();
+  if (!updated && wasAdvertising && !adv->isAdvertising()) adv->start();
+  return updated;
+}
+
 void sendMessage(int type) {
   static uint8_t counter[6] = {0};
   uint8_t b[31] = {0x1E, 0x16, 0xFA, 0xFF, 0x0D};
@@ -157,8 +178,7 @@ void sendMessage(int type) {
   // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
   if (type == 0 && REMOTE_ID_ID[0] == 0) return;
   if (type == 1 && (!haveHome || gps.fix < 3 || gps.sats < 4 ||
-                    millis() - gps.ms >= 3000 || !gps.altEllipsoidValid ||
-                    gps.vel == 0xFFFF || gps.cog == 0xFFFF)) return;
+                    millis() - gps.ms >= 3000 || !gps.altEllipsoidValid)) return;
   if (type == 4 && !haveHome) return;
   if (type == 5 && OPERATOR_ID[0] == 0) return;
 
@@ -168,9 +188,13 @@ void sendMessage(int type) {
   else operatorId(m);
 
   b[5] = counter[type]++;
-  NimBLEAdvertisementData data;
-  data.addData(b, sizeof(b));
-  adv->setAdvertisementData(data);
+  if (!publishAdvertisement(b, sizeof(b))) {
+    static uint32_t lastAdvError = 0;
+    if (millis() - lastAdvError >= 1000) {
+      lastAdvError = millis();
+      Serial.println("BLE-Warnung: Advertising-Daten konnten nicht aktualisiert werden");
+    }
+  }
 }
 
 void setup() {
