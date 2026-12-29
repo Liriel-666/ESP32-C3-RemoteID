@@ -92,7 +92,7 @@ void basicId(uint8_t *m) {
 void location(uint8_t *m) {
   bool ok = gps.fix >= 3 && millis() - gps.ms < 3000;
   float speed = ok && gps.vel != 0xFFFF ? gps.vel / 100.0f : 255.0f;
-  int dir = ok && gps.cog != 0xFFFF ? (gps.cog / 100) % 360 : 361;
+  int dir = ok && gps.cog != 0xFFFF ? (gps.cog / 100) % 360 : 0; // Kurs nicht verfuegbar: neutraler Ersatzwert
   float height = ok && haveHome ? (gps.altMm - homeAltMm) / 1000.0f : -1000.0f;
   // MAVLink GPS_RAW_INT liefert keinen verlaesslichen Boden-/Flugstatus.
   // Daher Status "undeclared" statt einer Schaetzung aus Hoehe oder Geschwindigkeit.
