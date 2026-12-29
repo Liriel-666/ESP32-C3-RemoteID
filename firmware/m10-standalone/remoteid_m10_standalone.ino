@@ -1,4 +1,4 @@
-// Remote ID Sender: ESP32-C3 + u-blox M10 GPS (direkt), BLE Legacy + Extended Coded PHY
+// Remote ID Sender: ESP32-C3 + u-blox M10 GPS (direkt, ohne Flight Controller)
 // Arduino IDE:
 //   Board: ESP32C3 Dev Module
 //   USB CDC On Boot: Enabled
@@ -13,9 +13,7 @@
 //
 // Selbstbau / nicht zertifiziert. Betreiber- und Gerätekennung bleiben absichtlich leer.
 
-#include <Arduino.h>
 #include <NimBLEDevice.h>
-#include <NimBLEExtAdvertising.h>
 #include <TinyGPSPlus.h>
 #include <stdlib.h>
 
@@ -39,9 +37,7 @@ bool haveHome = false;
 double homeLat = 0.0, homeLon = 0.0;
 double homeAltM = 0.0; // WGS84 ellipsoid height
 
-NimBLEExtAdvertising *adv = nullptr;
-NimBLEExtAdvertisement legacyAdvertisement(BLE_HCI_LE_PHY_1M, BLE_HCI_LE_PHY_1M);
-NimBLEExtAdvertisement codedAdvertisement(BLE_HCI_LE_PHY_CODED, BLE_HCI_LE_PHY_CODED);
+NimBLEAdvertising *adv = nullptr;
 
 // ---- OpenDroneID Hilfsfunktionen ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
@@ -197,18 +193,9 @@ void sendMessage(int type) {
 
   b[5] = counter[type]++;
 
-  // Beide Advertising-Sets tragen exakt dieselbe OpenDroneID-Nachricht.
-  // Vor dem Neusetzen stoppen, da NimBLE setInstanceData nur fuer inaktive Sets konfiguriert.
-  if (adv->isActive(0)) adv->stop(0);
-  if (adv->isActive(1)) adv->stop(1);
-
-  legacyAdvertisement.setData(b, sizeof(b));
-  codedAdvertisement.setData(b, sizeof(b));
-
-  bool legacyReady = adv->setInstanceData(0, legacyAdvertisement);
-  bool codedReady = adv->setInstanceData(1, codedAdvertisement);
-  if (legacyReady) adv->start(0);
-  if (codedReady) adv->start(1);
+  NimBLEAdvertisementData data;
+  data.addData(b, sizeof(b));
+  adv->setAdvertisementData(data);
 }
 
 void setup() {
@@ -222,27 +209,12 @@ void setup() {
   NimBLEDevice::setPower(9);
 
   adv = NimBLEDevice::getAdvertising();
+  adv->setConnectableMode(BLE_GAP_CONN_MODE_NON);
+  adv->setMinInterval(160); // 100 ms
+  adv->setMaxInterval(160);
 
-  // Set 0: BLE Legacy 1M fuer breite Smartphone-Kompatibilitaet.
-  legacyAdvertisement.setLegacyAdvertising(true);
-  legacyAdvertisement.setConnectable(false);
-  legacyAdvertisement.setScannable(false);
-  legacyAdvertisement.setPrimaryPhy(BLE_HCI_LE_PHY_1M);
-  legacyAdvertisement.setSecondaryPhy(BLE_HCI_LE_PHY_1M);
-  legacyAdvertisement.setMinInterval(160); // 100 ms
-  legacyAdvertisement.setMaxInterval(160);
-
-  // Set 1: BLE Extended Advertising auf Coded PHY fuer kompatible Long-Range-Empfaenger.
-  codedAdvertisement.setLegacyAdvertising(false);
-  codedAdvertisement.setConnectable(false);
-  codedAdvertisement.setScannable(false);
-  codedAdvertisement.setPrimaryPhy(BLE_HCI_LE_PHY_CODED);
-  codedAdvertisement.setSecondaryPhy(BLE_HCI_LE_PHY_CODED);
-  codedAdvertisement.setMinInterval(160); // 100 ms
-  codedAdvertisement.setMaxInterval(160);
-
-  // Noch keine Advertising-Sets starten: Kennungen sind leer und GPS kann noch fehlen.
   sendMessage(0);
+  adv->start();
 
   Serial.println("Remote ID standalone gestartet; warte auf M10-NMEA...");
 }
