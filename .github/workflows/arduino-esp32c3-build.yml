@@ -26,41 +26,34 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-
       - name: Set up Arduino CLI
         uses: arduino/setup-arduino-cli@v2
-
       - name: Install ESP32 core
         run: |
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
-
       - name: Install NimBLE-Arduino
         run: arduino-cli lib install NimBLE-Arduino
-
       - name: Install TinyGPSPlus
         if: matrix.variant == 'm10-standalone'
         run: arduino-cli lib install TinyGPSPlus
-
       - name: Prepare Arduino sketch directory
         run: |
           mkdir -p "$RUNNER_TEMP/${{ matrix.sketch }}"
           cp "${{ matrix.source }}" "$RUNNER_TEMP/${{ matrix.sketch }}/${{ matrix.sketch }}.ino"
-
       - name: Compile ${{ matrix.variant }}
-        run: |
-          arduino-cli compile --fqbn esp32:esp32:esp32c3 "$RUNNER_TEMP/${{ matrix.sketch }}"
+        run: arduino-cli compile --fqbn esp32:esp32:esp32c3 "$RUNNER_TEMP/${{ matrix.sketch }}"
 
   validate-monitor-tool:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-
-      - name: Check monitor script syntax
-        run: python -m py_compile tools/ble_rid_monitor.py
+      - name: Check Python syntax
+        run: python -m py_compile tools/ble_rid_monitor.py tools/odid_decode.py tests/test_odid_decode.py
+      - name: Run OpenDroneID decoder tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
