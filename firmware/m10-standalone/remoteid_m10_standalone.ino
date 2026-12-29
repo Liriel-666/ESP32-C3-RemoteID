@@ -67,6 +67,7 @@ bool otaReady = false;
 #endif
 char configuredOperatorId[21] = {0};
 char configuredRemoteId[21] = {0};
+char configuredApPassword[64] = {0};
 bool configPortalActive = false;
 bool configClientSeen = false;
 bool systemMessageEnabled = true;
@@ -100,14 +101,17 @@ void handleConfigRoot() {
                   "<meta charset='utf-8'><title>Remote ID</title>"
                   "<style>body{font:16px sans-serif;max-width:420px;margin:1em auto;padding:0 12px;background:#f4f6f8}"
                   "main{background:white;padding:16px;border-radius:8px}label{display:block;margin:12px 0 4px}"
-                  "input[type=text]{box-sizing:border-box;width:100%;padding:9px;font-size:16px}"
+                  "input[type=text],input[type=password]{box-sizing:border-box;width:100%;padding:9px;font-size:16px}"
                   ".opt{display:flex;align-items:center;gap:10px;margin:14px 0}button{padding:10px 16px;font-size:16px}</style>"
                   "<main><h2>Remote ID</h2><form method='post' action='/save'>"
                   "<label>Gerätekennung / Basic ID</label><input type='text' name='remote_id' maxlength='20' value='");
   page += htmlEscape(configuredRemoteId);
   page += F("'><label>Betreiberkennung / Operator ID</label><input type='text' name='operator_id' maxlength='20' value='");
   page += htmlEscape(configuredOperatorId);
-  page += F("'><p>Optionale Zusatznachricht</p><label class='opt'><input type='checkbox' name='system_enabled' value='1'");
+  page += F("'><label>WLAN-Passwort (leer lassen = unveraendert)</label>"
+            "<input type='password' name='ap_password' minlength='8' maxlength='63' autocomplete='new-password' value=''>"
+            "<p><small>Mindestens 8, maximal 63 druckbare ASCII-Zeichen. Neues Passwort gilt beim naechsten Start des Hotspots.</small></p>"
+            "<p>Optionale Zusatznachricht</p><label class='opt'><input type='checkbox' name='system_enabled' value='1'");
   if (systemMessageEnabled) page += F(" checked");
   page += F("> Systemnachricht senden</label><button type='submit'>Speichern</button></form>"
             "<p><small>GPS, Location und Kennungsnachrichten bleiben aktiv. Leere IDs werden nicht gesendet.</small></p>"
@@ -127,6 +131,24 @@ void handleConfigSave() {
                       "Ungueltige Eingabe: maximal 20 druckbare ASCII-Zeichen pro Kennung.");
     return;
   }
+  String passwordArg = configServer.arg("ap_password");
+  if (passwordArg.length() > 0) {
+    if (passwordArg.length() < 8 || passwordArg.length() > 63) {
+      configServer.send(400, "text/plain; charset=utf-8",
+                        "WLAN-Passwort muss 8 bis 63 Zeichen lang sein.");
+      return;
+    }
+    for (size_t i = 0; i < passwordArg.length(); ++i) {
+      uint8_t ch = (uint8_t)passwordArg[i];
+      if (ch < 0x20 || ch > 0x7E) {
+        configServer.send(400, "text/plain; charset=utf-8",
+                          "WLAN-Passwort darf nur druckbare ASCII-Zeichen enthalten.");
+        return;
+      }
+    }
+    passwordArg.toCharArray(configuredApPassword, sizeof(configuredApPassword));
+    configPrefs.putString("ap_password", configuredApPassword);
+  }
   memcpy(configuredRemoteId, newRemoteId, sizeof(configuredRemoteId));
   memcpy(configuredOperatorId, newOperatorId, sizeof(configuredOperatorId));
   systemMessageEnabled = configServer.hasArg("system_enabled");
@@ -135,7 +157,7 @@ void handleConfigSave() {
   configPrefs.putBool("system_enabled", systemMessageEnabled);
   configServer.send(200, "text/html; charset=utf-8",
                     "<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
-                    "<h2>Gespeichert</h2><p>Die Kennungen wurden dauerhaft gespeichert.</p><a href='/'>Zurueck</a>");
+                    "<h2>Gespeichert</h2><p>Die Einstellungen wurden dauerhaft gespeichert. Ein neues WLAN-Passwort gilt beim naechsten Start des Hotspots.</p><a href='/'>Zurueck</a>");
 }
 
 void stopConfigPortal() {
@@ -153,12 +175,17 @@ void startConfigPortal() {
   configPrefs.begin("ridcfg", false);
   configPrefs.getString("remote_id", configuredRemoteId, sizeof(configuredRemoteId));
   configPrefs.getString("operator_id", configuredOperatorId, sizeof(configuredOperatorId));
+  snprintf(configuredApPassword, sizeof(configuredApPassword), "%s", WIFI_AP_PASSWORD);
+  configPrefs.getString("ap_password", configuredApPassword, sizeof(configuredApPassword));
+  if (strlen(configuredApPassword) < 8 || strlen(configuredApPassword) > 63) {
+    snprintf(configuredApPassword, sizeof(configuredApPassword), "%s", WIFI_AP_PASSWORD);
+  }
   systemMessageEnabled = configPrefs.getBool("system_enabled", true);
 
   configStartedAt = millis();
   configClientSeen = false;
   WiFi.mode(WIFI_AP);
-  if (!WiFi.softAP(CONFIG_AP_SSID, WIFI_AP_PASSWORD)) {
+  if (!WiFi.softAP(CONFIG_AP_SSID, configuredApPassword)) {
     Serial.println("Konfigurations-WLAN konnte nicht gestartet werden.");
     WiFi.mode(WIFI_OFF);
     return;
