@@ -45,7 +45,8 @@ def decode_message(message: bytes) -> dict:
             "height_reference": "AGL" if flags & 0x04 else "takeoff",
             "direction_deg": None if direction == 361 else direction,
             "speed_mps": None if speed_raw == 255 else speed,
-            "vertical_speed_raw": struct.unpack_from("<b", data, 4)[0],
+            "vertical_speed_raw": data[4],
+            "vertical_speed_mps": None if data[4] == 126 else struct.unpack_from("<b", data, 4)[0] * 0.5,
             "latitude": None if lat == 0 and lon == 0 else lat,
             "longitude": None if lat == 0 and lon == 0 else lon,
             "altitude_baro_m": _altitude(struct.unpack_from("<H", data, 13)[0]),
@@ -57,6 +58,8 @@ def decode_message(message: bytes) -> dict:
             "baro_accuracy_code": data[20] >> 4,
             "timestamp_seconds_in_hour": None if timestamp == 0xFFFF else timestamp / 10.0,
             "timestamp_accuracy_code": data[23] & 0x0F,
+            "timestamp_reserved": data[23] >> 4,
+            "reserved_zero": data[24] == 0,
         })
     elif msg_type == 3:
         result.update({"description_type": data[1], "description": _ascii(data[2:25])})
@@ -69,9 +72,12 @@ def decode_message(message: bytes) -> dict:
             "operator_longitude": struct.unpack_from("<i", data, 6)[0] / 1e7,
             "area_count": struct.unpack_from("<H", data, 10)[0],
             "area_radius_m": data[12] * 10,
+            "area_ceiling_m": _altitude(struct.unpack_from("<H", data, 13)[0]),
+            "area_floor_m": _altitude(struct.unpack_from("<H", data, 15)[0]),
             "category_eu": data[17] >> 4, "class_eu": data[17] & 0x0F,
             "operator_altitude_geodetic_m": _altitude(struct.unpack_from("<H", data, 18)[0]),
             "timestamp_seconds_since_2019": None if timestamp == 0xFFFFFFFF else timestamp,
+            "reserved_zero": data[24] == 0,
         })
     elif msg_type == 5:
         result.update({"operator_id_type": data[1], "operator_id": _ascii(data[2:22])})
