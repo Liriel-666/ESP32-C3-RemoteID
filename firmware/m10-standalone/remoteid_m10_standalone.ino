@@ -16,6 +16,7 @@
 #include <NimBLEDevice.h>
 #include <TinyGPSPlus.h>
 #include <stdlib.h>
+#include <math.h>
 
 // ---- Einstellungen ----
 const char OPERATOR_ID[] = "";             // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
@@ -38,6 +39,7 @@ double homeLat = 0.0, homeLon = 0.0;
 double homeAltM = 0.0; // WGS84 ellipsoid height
 
 NimBLEAdvertising *adv = nullptr;
+NimBLEAdvertisementData advData; // Einmalige Datenstruktur, kein lokales Vector-Objekt pro Nachricht
 bool advertisingRunning = false;
 int lastAdvertisedType = -1;
 
@@ -57,7 +59,7 @@ int64_t daysFromCivil(int y, unsigned m, unsigned d) {
 
 bool utcUnixSeconds(uint64_t &seconds) {
   if (!gps.date.isValid() || !gps.time.isValid() ||
-      gps.date.age() > 3000 || gps.time.age() > 3000) return false;
+      gps.date.age() >= 3000 || gps.time.age() >= 3000) return false;
   const int y = gps.date.year();
   if (y < 2020 || y > 2099) return false;
   seconds = (uint64_t)(daysFromCivil(y, gps.date.month(), gps.date.day()) * 86400LL +
@@ -69,19 +71,43 @@ uint16_t encAlt(double meters) {
   return (uint16_t)constrain((long)lround((meters + 1000.0) * 2.0), 0L, 65535L);
 }
 
-bool getGeoidSeparation(double &meters) {
-  if (geoidGN.isValid() && geoidGN.age() < 3000) meters = atof(geoidGN.value());
-  else if (geoidGP.isValid() && geoidGP.age() < 3000) meters = atof(geoidGP.value());
-  else if (geoidGA.isValid() && geoidGA.age() < 3000) meters = atof(geoidGA.value());
-  else if (geoidGB.isValid() && geoidGB.age() < 3000) meters = atof(geoidGB.value());
-  else if (geoidGL.isValid() && geoidGL.age() < 3000) meters = atof(geoidGL.value());
-  else return false;
+bool parseFreshNumber(TinyGPSCustom &field, double &value) {
+  if (!field.isValid() || field.age() >= 3000) return false;
+  const char *raw = field.value();
+  if (raw == nullptr || raw[0] == '\\0') return false;
+  char *end = nullptr;
+  double parsed = strtod(raw, &end);
+  if (end == raw || *end != '\\0' || !isfinite(parsed)) return false;
+  value = parsed;
   return true;
+}
+
+bool getGeoidSeparation(double &meters) {
+  return parseFreshNumber(geoidGN, meters) ||
+         parseFreshNumber(geoidGP, meters) ||
+         parseFreshNumber(geoidGA, meters) ||
+         parseFreshNumber(geoidGB, meters) ||
+         parseFreshNumber(geoidGL, meters);
+}
+
+bool validGgaQuality(TinyGPSCustom &field) {
+  double quality = 0.0;
+  return parseFreshNumber(field, quality) &&
+         quality >= 1.0 && quality <= 8.0 && floor(quality) == quality;
+}
+
+bool hasValidGgaFix() {
+  return validGgaQuality(fixQualityGN) ||
+         validGgaQuality(fixQualityGP) ||
+         validGgaQuality(fixQualityGA) ||
+         validGgaQuality(fixQualityGB) ||
+         validGgaQuality(fixQualityGL);
 }
 
 bool gpsUsable() {
   double geoidSeparation = 0.0;
-  return gps.location.isValid() &&
+  return hasValidGgaFix() &&
+         gps.location.isValid() &&
          gps.location.age() < 3000 &&
          gps.altitude.isValid() &&
          gps.altitude.age() < 3000 &&
@@ -103,7 +129,7 @@ double currentEllipsoidAltitudeM() {
 }
 
 double currentSpeedMps() {
-  if (!gps.speed.isValid() || gps.speed.age() > 3000) return 255.0;
+  if (!gps.speed.isValid() || gps.speed.age() >= 3000) return 255.0;
   return gps.speed.mps();
 }
 
@@ -210,9 +236,8 @@ void sendMessage(int type) {
 
   b[5] = counter[type]++;
 
-  NimBLEAdvertisementData data;
-  data.addData(b, sizeof(b));
-  if (!adv->setAdvertisementData(data)) {
+  advData.clearData();
+  if (!advData.addData(b, sizeof(b)) || !adv->setAdvertisementData(advData)) {
     // Bei einem BLE-Host-/Controllerfehler Advertising beenden und spaeter neu versuchen.
     adv->stop();
     advertisingRunning = adv->isAdvertising();
