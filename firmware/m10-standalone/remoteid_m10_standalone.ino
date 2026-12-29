@@ -144,7 +144,7 @@ void sendMessage(int type) {
 void setup() {
   Serial.begin(115200);
 
-  // Nur RX aktiv; ESP32 sendet nichts zum GPS-Modul.
+  // RX und TX initialisieren; TX wird derzeit nicht fuer GPS-Konfiguration verwendet.
   Serial1.setRxBufferSize(1024);
   Serial1.begin(GPS_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
 
