@@ -11,16 +11,15 @@
 //   ESP32-C3 GPIO21 (TX) -> M10 RX (optional; derzeit keine Konfigurationsbefehle)
 //   M10 GND -> ESP32-C3 GND
 //
-// Selbstbau / nicht zertifiziert.
-// REMOTE_ID_ID ist eine frei vergebene interne Kennung, keine ANSI/CTA-Seriennummer.
+// Selbstbau / nicht zertifiziert. Betreiber- und Gerätekennung bleiben absichtlich leer.
 
 #include <NimBLEDevice.h>
 #include <TinyGPSPlus.h>
 #include <stdlib.h>
 
 // ---- Einstellungen ----
-const char OPERATOR_ID[] = "";             // Betreiber-ID selbst eintragen
-const char REMOTE_ID_ID[] = ""; // Frei vergebene Kennung
+const char OPERATOR_ID[] = "";             // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
+const char REMOTE_ID_ID[] = "";             // Absichtlich leer; keine ANSI/CTA-Seriennummer
 const int GPS_RX_PIN = 20;
 const int GPS_TX_PIN = 21;                 // GPIO21 (TX) -> M10 RX, derzeit ungenutzt
 const long GPS_BAUD = 9600;                // M10 UART-Standard; ggf. an GPS-Konfiguration anpassen
@@ -65,7 +64,7 @@ bool utcUnixSeconds(uint64_t &seconds) {
 }
 
 uint16_t encAlt(double meters) {
-  return (uint16_t)constrain((meters + 1000.0) * 2.0, 0.0, 65535.0);
+  return (uint16_t)constrain((long)lround((meters + 1000.0) * 2.0), 0L, 65535L);
 }
 
 bool getGeoidSeparation(double &meters) {
@@ -135,8 +134,8 @@ void location(uint8_t *m) {
   m[0] = 0x12;
   m[1] = (status << 4) | (west ? 2 : 0) | (mult ? 1 : 0);
   m[2] = west ? dir - 180 : dir;
-  m[3] = mult ? (uint8_t)min((speed - 63.75) / 0.75, 255.0)
-              : (uint8_t)(speed / 0.25);
+  m[3] = mult ? (uint8_t)constrain((long)lround((speed - 63.75) / 0.75), 0L, 255L)
+              : (uint8_t)constrain((long)lround(speed / 0.25), 0L, 255L);
   m[4] = 126; // Vertikalgeschwindigkeit unbekannt
 
   int32_t lat = ok ? (int32_t)llround(gps.location.lat() * 1e7) : 0;
