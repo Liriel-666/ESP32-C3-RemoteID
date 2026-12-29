@@ -41,7 +41,7 @@ NimBLEAdvertising *adv = nullptr;
 
 // ---- OpenDroneID Hilfsfunktionen ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
-void put32(uint8_t *p, int32_t v) { memcpy(p, &v, 4); }
+void put32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
 
 // Gregorianisches Datum -> Unix-Tage, ohne timegm()/dynamische Speicherverwaltung.
 int64_t daysFromCivil(int y, unsigned m, unsigned d) {
@@ -165,7 +165,7 @@ void systemMsg(uint8_t *m) {
   m[17] = 0x00; // Kategorie/Klasse nicht deklariert
   put16(m + 18, encAlt(haveHome ? homeAltM : -1000.0));
   uint64_t utc = 0;
-  put32(m + 20, utcUnixSeconds(utc) && utc >= 1546300800ULL ? (int32_t)(utc - 1546300800ULL) : -1); // Sekunden seit 2019-01-01 UTC
+  put32(m + 20, utcUnixSeconds(utc) && utc >= 1546300800ULL ? (uint32_t)(utc - 1546300800ULL) : 0xFFFFFFFFUL); // Sekunden seit 2019-01-01 UTC
 }
 
 void operatorId(uint8_t *m) {
