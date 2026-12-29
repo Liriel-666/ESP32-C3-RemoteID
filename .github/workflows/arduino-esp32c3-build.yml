@@ -62,5 +62,8 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Check monitor script syntax
-        run: python -m py_compile tools/ble_rid_monitor.py
+      - name: Check Python syntax
+        run: python -m py_compile tools/ble_rid_monitor.py tools/odid_decode.py tests/test_odid_decode.py
+
+      - name: Run OpenDroneID decoder tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
