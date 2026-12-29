@@ -8,8 +8,8 @@
 //
 // Anschluss:
 //   M10 TX  -> ESP32-C3 GPIO20 (RX)
+//   ESP32-C3 GPIO21 (TX) -> M10 RX (optional; derzeit keine Konfigurationsbefehle)
 //   M10 GND -> ESP32-C3 GND
-//   M10 RX  bleibt unbeschaltet (einseitiger Empfang)
 //
 // Selbstbau / nicht zertifiziert.
 // REMOTE_ID_ID ist eine frei vergebene interne Kennung, keine ANSI/CTA-Seriennummer.
