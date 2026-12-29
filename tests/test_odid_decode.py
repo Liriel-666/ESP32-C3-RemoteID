@@ -21,7 +21,7 @@ class DecodeMessageTests(unittest.TestCase):
         message[1] = 0x02
         message[2] = 12
         message[3] = 40
-        message[4] = 126  # unknown vertical speed sentinel
+        message[4] = 63  # INV_SPEED_V: signed unknown vertical speed
         message[5:9] = int(52.5e7).to_bytes(4, "little", signed=True)
         message[9:13] = int(13.4e7).to_bytes(4, "little", signed=True)
         message[15:17] = int(1120 * 2).to_bytes(2, "little")
@@ -35,7 +35,7 @@ class DecodeMessageTests(unittest.TestCase):
         self.assertEqual(decoded["altitude_geodetic_m"], 120.0)
         self.assertEqual(decoded["height_m"], 25.0)
         self.assertEqual(decoded["timestamp_seconds_in_hour"], 1234.5)
-        self.assertIsNone(decoded["vertical_speed_mps"])  # 0x7E encodes unknown (63 m/s)
+        self.assertIsNone(decoded["vertical_speed_mps"])  # signed value 63 is the unknown sentinel
 
     def test_unknown_location_values(self):
         message = bytearray(25)

@@ -58,7 +58,7 @@ Das erste Byte jeder 25-Byte-Nachricht enthält den Nachrichtentyp im oberen und
 | 1 | Status in Bits 7–4; Bit 2 Höhenreferenz; Bit 1 Ost/West-Richtungsflag; Bit 0 Geschwindigkeitsmultiplikator; Bit 3 reserviert |
 | 2 | Richtung, 0–179 Grad; bei gesetztem Ost/West-Flag werden 180 Grad addiert |
 | 3 | Horizontale Geschwindigkeit; 0,25 m/s pro Schritt oder bei gesetztem Multiplikator 63,75 m/s + 0,75 m/s pro Schritt |
-| 4 | Vertikale Geschwindigkeit als vorzeichenbehafteter Wert mit 0,5 m/s pro Schritt; 126 bedeutet unbekannt |
+| 4 | Vertikale Geschwindigkeit als vorzeichenbehafteter Wert mit 0,5 m/s pro Schritt; 63 bedeutet unbekannt |
 | 5–8 | Breitengrad, vorzeichenbehaftete 32-Bit-Zahl, Grad × 10⁷, Little Endian |
 | 9–12 | Längengrad, vorzeichenbehaftete 32-Bit-Zahl, Grad × 10⁷, Little Endian |
 | 13–14 | Barometrische Höhe, 0,5-m-Schritte mit Offset −1000 m |

@@ -137,7 +137,7 @@ void location(uint8_t *m) {
   m[2] = west ? dir - 180 : dir;
   m[3] = mult ? (uint8_t)constrain((int)lroundf((speed - 63.75f) / 0.75f), 0, 255)
               : (uint8_t)constrain((int)lroundf(speed / 0.25f), 0, 255);
-  m[4] = 126; // Vertikalgeschwindigkeit unbekannt
+  m[4] = 63; // INV_SPEED_V: unbekannte Vertikalgeschwindigkeit
   put32(m + 5, ok ? gps.lat : 0);
   put32(m + 9, ok ? gps.lon : 0);
   put16(m + 13, 0); // Druckhoehe unbekannt

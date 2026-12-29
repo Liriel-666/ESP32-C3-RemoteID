@@ -178,7 +178,7 @@ void location(uint8_t *m) {
   m[2] = west ? dir - 180 : dir;
   m[3] = mult ? (uint8_t)constrain((long)lround((speed - 63.75) / 0.75), 0L, 255L)
               : (uint8_t)constrain((long)lround(speed / 0.25), 0L, 255L);
-  m[4] = 126; // Vertikalgeschwindigkeit unbekannt
+  m[4] = 63; // INV_SPEED_V: unbekannte Vertikalgeschwindigkeit
 
   int32_t lat = ok ? (int32_t)llround(gps.location.lat() * 1e7) : 0;
   int32_t lon = ok ? (int32_t)llround(gps.location.lng() * 1e7) : 0;
