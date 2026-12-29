@@ -1,28 +1,34 @@
-// Remote ID Sender: ESP32-C3 + Betaflight MAVLink (nur Empfang), Bluetooth 4 Legacy
+// Remote ID Sender: ESP32-C3 + Betaflight MAVLink (nur Empfang), BLE Legacy + Extended Coded PHY
 // Arduino IDE: Board "ESP32C3 Dev Module", "USB CDC On Boot: Enabled"
 // Bibliothek: NimBLE-Arduino 2.x (h2zero)
-// Selbstbau / nicht zertifiziert. Die Gerätekennung unten ist frei vergeben.
+// Selbstbau / nicht zertifiziert. Betreiber- und Gerätekennung bleiben absichtlich leer.
 
+#include <Arduino.h>
 #include <NimBLEDevice.h>
+#include <NimBLEExtAdvertising.h>
 
 // ---- Einstellungen ----
-const char OPERATOR_ID[] = "";          // Betreiber-ID selbst eintragen
-const char REMOTE_ID_ID[] = ""; // Frei vergebene Kennung, KEINE ANSI/CTA-Seriennummer
+const char OPERATOR_ID[] = "";          // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
+const char REMOTE_ID_ID[] = "";          // Absichtlich leer; keine ANSI/CTA-Seriennummer
 const int  RX_PIN = 20;                 // FC TX1 -> ESP32-C3 GPIO20 (RX)
 const long BAUD = 57600;
-const float GEOID_OFFSET_M = 47.0f;     // Näherungswert; bei Bedarf lokal genauer einstellen
 
 // ---- GPS-Daten ----
 struct Gps {
   int32_t lat, lon, altMm;
+  int32_t altEllipsoidMm;
   uint16_t vel, cog;
   uint8_t fix, sats;
   uint32_t ms;
+  uint64_t unixUsec;
+  bool altEllipsoidValid;
 };
 Gps gps = {};
 bool haveHome = false;
 int32_t homeLat, homeLon, homeAltMm;
-NimBLEAdvertising *adv = nullptr;
+NimBLEExtAdvertising *adv = nullptr;
+NimBLEExtAdvertisement legacyAdvertisement(BLE_HCI_LE_PHY_1M, BLE_HCI_LE_PHY_1M);
+NimBLEExtAdvertisement codedAdvertisement(BLE_HCI_LE_PHY_CODED, BLE_HCI_LE_PHY_CODED);
 
 // ---- MAVLink (v1 und v2), nur GPS_RAW_INT ----
 uint16_t crcAdd(uint16_t crc, uint8_t b) {
@@ -56,6 +62,7 @@ void parseByte(uint8_t c) {
   if (id != 24) return; // GPS_RAW_INT
 
   int len = f[1];
+  if (len < 30) return; // GPS_RAW_INT benoetigt mindestens 30 Nutzdatenbytes
   uint16_t crc = 0xFFFF;
   for (int i = 1; i < hdr + len; i++) crc = crcAdd(crc, f[i]);
   crc = crcAdd(crc, 24); // CRC_EXTRA von GPS_RAW_INT
@@ -64,9 +71,12 @@ void parseByte(uint8_t c) {
   uint8_t p[60] = {0}; // MAVLink 2 darf Nullbytes am Ende kuerzen
   memcpy(p, f + hdr, min(len, 60));
 
+  memcpy(&gps.unixUsec, p, 8); // GPS_RAW_INT.time_usec; nur Unix-Zeitwerte werden spaeter akzeptiert
   memcpy(&gps.lat, p + 8, 4);
   memcpy(&gps.lon, p + 12, 4);
-  memcpy(&gps.altMm, p + 16, 4);
+  memcpy(&gps.altMm, p + 16, 4); // MSL altitude
+  gps.altEllipsoidValid = len >= 34;
+  if (gps.altEllipsoidValid) memcpy(&gps.altEllipsoidMm, p + 30, 4); // MAVLink 2 extension: WGS84 ellipsoid altitude
   memcpy(&gps.vel, p + 24, 2);
   memcpy(&gps.cog, p + 26, 2);
   gps.fix = p[28];
@@ -76,10 +86,18 @@ void parseByte(uint8_t c) {
 
 // ---- Open Drone ID ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
-void put32(uint8_t *p, int32_t v)  { memcpy(p, &v, 4); }
+void put32(uint8_t *p, uint32_t v)  { memcpy(p, &v, 4); }
+
+bool utcUnixSeconds(uint64_t &seconds) {
+  // MAVLink erlaubt Unix-Epoch ODER Zeit seit Boot. Nur frische, plausible Unix-Werte verwenden.
+  if (millis() - gps.ms >= 3000 || gps.unixUsec < 1577836800000000ULL ||
+      gps.unixUsec >= 4102444800000000ULL) return false; // nur plausible Unix-UTC-Werte 2020 bis 2099
+  seconds = gps.unixUsec / 1000000ULL;
+  return true;
+}
 
 uint16_t encAlt(float m) {
-  return (uint16_t)constrain((m + 1000.0f) * 2.0f, 0.0f, 65535.0f);
+  return (uint16_t)constrain((int)lroundf((m + 1000.0f) * 2.0f), 0, 65535);
 }
 
 void basicId(uint8_t *m) {
@@ -90,35 +108,44 @@ void basicId(uint8_t *m) {
 
 void location(uint8_t *m) {
   bool ok = gps.fix >= 3 && millis() - gps.ms < 3000;
-  float speed = ok && gps.vel != 0xFFFF ? gps.vel / 100.0f : 255.0f;
-  int dir = ok && gps.cog != 0xFFFF ? (gps.cog / 100) % 360 : 361;
-  float height = ok && haveHome ? (gps.altMm - homeAltMm) / 1000.0f : -1000.0f;
-  uint8_t status = !ok || !haveHome ? 0 : (height > 3 || speed > 3 ? 2 : 1);
+  float speed = gps.vel != 0xFFFF ? gps.vel / 100.0f : 255.0f;
+  int dir = gps.cog != 0xFFFF ? ((gps.cog + 50U) / 100U) % 360U : 0;
+  float geoAltitude = gps.altEllipsoidValid ? gps.altEllipsoidMm / 1000.0f : -1000.0f;
+  float height = (ok && haveHome && gps.altEllipsoidValid)
+                   ? (gps.altEllipsoidMm - homeAltMm) / 1000.0f : -1000.0f;
+  // MAVLink GPS_RAW_INT liefert keinen verlaesslichen Boden-/Flugstatus.
+  // Daher Status "undeclared" statt einer Schaetzung aus Hoehe oder Geschwindigkeit.
+  uint8_t status = 0;
 
   bool west = dir >= 180;
   bool mult = speed > 63.75f;
   m[0] = 0x12;
   m[1] = (status << 4) | (west ? 2 : 0) | (mult ? 1 : 0);
   m[2] = west ? dir - 180 : dir;
-  m[3] = mult ? (uint8_t)min((speed - 63.75f) / 0.75f, 255.0f)
-              : (uint8_t)(speed / 0.25f);
+  m[3] = mult ? (uint8_t)constrain((int)lroundf((speed - 63.75f) / 0.75f), 0, 255)
+              : (uint8_t)constrain((int)lroundf(speed / 0.25f), 0, 255);
   m[4] = 126; // Vertikalgeschwindigkeit unbekannt
   put32(m + 5, ok ? gps.lat : 0);
   put32(m + 9, ok ? gps.lon : 0);
   put16(m + 13, 0); // Druckhoehe unbekannt
-  put16(m + 15, ok ? encAlt(gps.altMm / 1000.0f + GEOID_OFFSET_M) : 0);
+  put16(m + 15, encAlt(ok ? geoAltitude : -1000.0f));
   put16(m + 17, encAlt(height));
-  put16(m + 21, 0xFFFF); // Zeitstempel unbekannt
+  uint64_t utc = 0;
+  uint16_t stamp = 0xFFFF;
+  if (ok && utcUnixSeconds(utc)) stamp = (uint16_t)((gps.unixUsec % 3600000000ULL) / 100000ULL);
+  put16(m + 21, stamp); // Zehntelsekunden seit Beginn der UTC-Stunde
 }
 
 void systemMsg(uint8_t *m) {
   m[0] = 0x42;
-  m[1] = 0x04; // EU-Systemnachricht, Pilotenposition = Startpunkt
+  m[1] = 0x00; // Startpunkt; Klassifizierung nicht deklariert
   put32(m + 2, haveHome ? homeLat : 0);
   put32(m + 6, haveHome ? homeLon : 0);
   put16(m + 10, 1);
-  m[17] = 0x10; // bestehende Einstellung aus dem Ausgangs-Sketch
-  put16(m + 18, haveHome ? encAlt(homeAltMm / 1000.0f + GEOID_OFFSET_M) : 0);
+  m[17] = 0x00; // Kategorie/Klasse nicht deklariert
+  put16(m + 18, encAlt(haveHome ? homeAltMm / 1000.0f : -1000.0f));
+  uint64_t utc = 0;
+  put32(m + 20, utcUnixSeconds(utc) && utc >= 1546300800ULL ? (uint32_t)(utc - 1546300800ULL) : 0xFFFFFFFFUL); // Sekunden seit 2019-01-01 UTC
 }
 
 void operatorId(uint8_t *m) {
@@ -131,15 +158,32 @@ void sendMessage(int type) {
   uint8_t b[31] = {0x1E, 0x16, 0xFA, 0xFF, 0x0D};
   uint8_t *m = b + 6;
 
+  // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
+  if (type == 0 && REMOTE_ID_ID[0] == 0) return;
+  if (type == 1 && (!haveHome || gps.fix < 3 || gps.sats < 4 ||
+                    millis() - gps.ms >= 3000 || !gps.altEllipsoidValid ||
+                    gps.vel == 0xFFFF || gps.cog == 0xFFFF)) return;
+  if (type == 4 && !haveHome) return;
+  if (type == 5 && OPERATOR_ID[0] == 0) return;
+
   if (type == 0) basicId(m);
   else if (type == 1) location(m);
   else if (type == 4) systemMsg(m);
   else operatorId(m);
 
   b[5] = counter[type]++;
-  NimBLEAdvertisementData data;
-  data.addData(b, sizeof(b));
-  adv->setAdvertisementData(data);
+  // Beide Advertising-Sets tragen exakt dieselbe OpenDroneID-Nachricht.
+  // Vor dem Neusetzen stoppen, da NimBLE setInstanceData nur fuer inaktive Sets konfiguriert.
+  if (adv->isActive(0)) adv->stop(0);
+  if (adv->isActive(1)) adv->stop(1);
+
+  legacyAdvertisement.setData(b, sizeof(b));
+  codedAdvertisement.setData(b, sizeof(b));
+
+  bool legacyReady = adv->setInstanceData(0, legacyAdvertisement);
+  bool codedReady = adv->setInstanceData(1, codedAdvertisement);
+  if (legacyReady) adv->start(0);
+  if (codedReady) adv->start(1);
 }
 
 void setup() {
@@ -150,22 +194,38 @@ void setup() {
   NimBLEDevice::init("");
   NimBLEDevice::setPower(9);
   adv = NimBLEDevice::getAdvertising();
-  adv->setConnectableMode(BLE_GAP_CONN_MODE_NON);
-  adv->setMinInterval(160); // 100 ms
-  adv->setMaxInterval(160);
 
+  // Set 0: BLE Legacy 1M fuer breite Smartphone-Kompatibilitaet.
+  legacyAdvertisement.setLegacyAdvertising(true);
+  legacyAdvertisement.setConnectable(false);
+  legacyAdvertisement.setScannable(false);
+  legacyAdvertisement.setPrimaryPhy(BLE_HCI_LE_PHY_1M);
+  legacyAdvertisement.setSecondaryPhy(BLE_HCI_LE_PHY_1M);
+  legacyAdvertisement.setMinInterval(160); // 100 ms
+  legacyAdvertisement.setMaxInterval(160);
+
+  // Set 1: BLE Extended Advertising auf Coded PHY fuer kompatible Long-Range-Empfaenger.
+  codedAdvertisement.setLegacyAdvertising(false);
+  codedAdvertisement.setConnectable(false);
+  codedAdvertisement.setScannable(false);
+  codedAdvertisement.setPrimaryPhy(BLE_HCI_LE_PHY_CODED);
+  codedAdvertisement.setSecondaryPhy(BLE_HCI_LE_PHY_CODED);
+  codedAdvertisement.setMinInterval(160); // 100 ms
+  codedAdvertisement.setMaxInterval(160);
+
+  // Noch keine Advertising-Sets starten: Kennungen sind leer und GPS kann noch fehlen.
   sendMessage(0);
-  adv->start();
 }
 
 void loop() {
   while (Serial1.available()) parseByte(Serial1.read());
 
-  if (!haveHome && gps.fix >= 3 && gps.sats >= 8) {
-    haveHome = true;
+  if (!haveHome && gps.fix >= 3 && gps.sats >= 8 && gps.altEllipsoidValid &&
+      millis() - gps.ms < 3000) {
     homeLat = gps.lat;
     homeLon = gps.lon;
-    homeAltMm = gps.altMm;
+    homeAltMm = gps.altEllipsoidMm;
+    haveHome = true;
   }
 
   static uint32_t last = 0, lastLog = 0;
@@ -175,7 +235,7 @@ void loop() {
   if (millis() - last >= 150) {
     last = millis();
     int type = order[i++ % 6];
-    if (type != 5 || OPERATOR_ID[0]) sendMessage(type);
+    sendMessage(type);
   }
 
   if (millis() - lastLog >= 1000) {
