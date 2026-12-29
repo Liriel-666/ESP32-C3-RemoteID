@@ -21,6 +21,7 @@ class DecodeMessageTests(unittest.TestCase):
         message[1] = 0x02
         message[2] = 12
         message[3] = 40
+        message[4] = 126  # unknown vertical speed sentinel
         message[5:9] = int(52.5e7).to_bytes(4, "little", signed=True)
         message[9:13] = int(13.4e7).to_bytes(4, "little", signed=True)
         message[15:17] = int(1120 * 2).to_bytes(2, "little")
