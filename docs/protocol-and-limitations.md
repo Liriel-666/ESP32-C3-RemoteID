@@ -1,5 +1,9 @@
 # Protokollstand und bekannte Grenzen
 
+> **Ausschließlich experimenteller Prototyp — nicht zertifiziert.**
+>
+> Dieses Repository beschreibt keine zertifizierte, zugelassene oder als EU-konform bewertete Remote-ID-Lösung. Es wurde keine Konformitätsbewertung durchgeführt; es gibt für dieses Projekt keine EU-Konformitätserklärung und keine CE-Kennzeichnung. Die Aussendung von OpenDroneID-Nachrichten oder deren erfolgreiche Anzeige in einer Empfangs-App ist kein Zertifizierungs- oder Konformitätsnachweis. Die Software darf nicht als zertifiziert, zugelassen oder rechtskonform beworben, gekennzeichnet oder als solcher Nachweis verwendet werden.
+
 Dieses Repository ist ein Entwicklungsstand, keine zertifizierte Remote-ID-Lösung.
 
 ## Übertragungsumfang
