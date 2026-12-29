@@ -11,6 +11,23 @@ Zwei getrennte ESP32-C3-Prototypen zur experimentellen Erprobung von Direct Remo
 - **FC/MAVLink**: GPS-Daten vom Betaflight-Flight-Controller.
 - **M10 Standalone**: GPS-Daten direkt von einem u-blox-M10-Empfänger; keine Verbindung zum DJI-Flugcontroller.
 
+## Auf einen Blick: zwei getrennte Datenwege
+
+Das Diagramm zeigt nur die jeweilige Datenquelle und den Signalweg. Beide Varianten laufen auf einem eigenen ESP32-C3 und verwenden denselben BLE-Übertragungsweg.
+
+```mermaid
+flowchart LR
+  subgraph FC["Variante A · FC/MAVLink"]
+    A["Flight Controller<br/>GPS + MAVLink 2"] -->|"UART · 57600 Baud"| B["ESP32-C3<br/>FC-Firmware"]
+  end
+  subgraph M10["Variante B · M10 Standalone"]
+    C["u-blox M10 GPS<br/>NMEA / UART"] -->|"UART · 9600 Baud"| D["ESP32-C3<br/>M10-Firmware"]
+  end
+  B --> E["OpenDroneID<br/>BLE Legacy Advertising · 1M PHY"]
+  D --> E
+  E --> F["BLE-Empfänger<br/>Smartphone / Scanner"]
+```
+
 ## Projektstatus und klare Abgrenzung
 
 - Ausschließlich experimenteller Prototyp; keine zertifizierte oder zugelassene Lösung.
@@ -18,11 +35,25 @@ Zwei getrennte ESP32-C3-Prototypen zur experimentellen Erprobung von Direct Remo
 - Keine Behauptung, dass die Firmware die Delegierte Verordnung (EU) 2019/945, die Durchführungsverordnung (EU) 2019/947 oder andere Vorschriften vollständig erfüllt.
 - Ein technisch dekodierbares OpenDroneID-BLE-Signal ist kein Nachweis für Zertifizierung oder Konformität.
 
+### Funktions- und Teststatus
+
+| Bereich | FC/MAVLink | M10 Standalone |
+|---|---|---|
+| Arduino-IDE-Sketch | Vorhanden | Vorhanden |
+| GPS-Datenquelle | MAVLink 2 / `GPS_RAW_INT` | u-blox M10 / NMEA |
+| BLE Legacy Advertising | Implementiert | Implementiert |
+| Konfigurations-Hotspot | Implementiert | Implementiert |
+| Kennungen | Absichtlich leer | Absichtlich leer |
+| OTA-Update | Vorbereitet, derzeit deaktiviert | Vorbereitet, derzeit deaktiviert |
+| Hardware-/Flugtest | Noch separat zu prüfen | Noch separat zu prüfen |
+
+Die Tabelle beschreibt den Softwarestand, keine Freigabe für den Flugbetrieb und keinen Konformitätsnachweis. Ein erfolgreicher CI-Build ersetzt keinen Test mit der tatsächlichen Hardware.
+
 ## Arduino IDE – Installation und Upload
 
 Die beiden Sketches sind für den normalen Arduino-IDE-Workflow vorgesehen. **ESP-IDF oder CMake werden dafür nicht benötigt.**
 
-Die vollständige Anleitung enthält:
+Die Schritt-für-Schritt-Anleitung enthält:
 - benötigte Software und Bibliotheken,
 - ESP32-C3-Boardeinstellungen,
 - Sketch-Ordner vorbereiten,
@@ -109,6 +140,6 @@ Details und Voraussetzungen: [Signierte OTA-Updates in der Arduino-Anleitung](do
 
 ## Build- und Teststatus
 
-Die GitHub-Actions-Läufe [#87](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587543726), [#88](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587752166) und [#90](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52589841423) wurden erfolgreich abgeschlossen. Der neue OTA-Code wird im aktuellen Lauf zusätzlich kompiliert. In beiden Läufen waren die Arduino-Kompilierungen für **FC/MAVLink** und **M10 Standalone** sowie die Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests erfolgreich.
+Die GitHub-Actions-Läufe [#87](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587543726), [#88](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587752166) und [#90](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52589841423) wurden erfolgreich abgeschlossen. Diese Läufe bestätigen den damaligen Stand; spätere Änderungen müssen separat geprüft werden. In beiden Läufen waren die Arduino-Kompilierungen für **FC/MAVLink** und **M10 Standalone** sowie die Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests erfolgreich.
 
 Ein erfolgreicher Compile ist **kein Hardwaretest** und kein Nachweis für korrekte GPS-Daten im Einbauzustand, tatsächliche Funkübertragung, Reichweite, Zertifizierung oder EU-Konformität.
