@@ -58,6 +58,11 @@ Die Reichweite hängt von ESP32-C3-Modul, Antenne, Einbaulage, Sendeleistung, Em
 
 - [Hardware und Anschluss](docs/hardware-and-wiring.md)
 - [Protokollstand und bekannte Grenzen](docs/protocol-and-limitations.md)
+- [BLE-Mitschnitt und Rohdatenprüfung](docs/ble-capture-and-validation.md)
+
+## BLE-Mitschnitt
+
+Für eine unabhängige Diagnose der tatsächlich empfangenen BLE-Service-Data-Anzeigen gibt es ein passives Python-Werkzeug. Es zeichnet Rohdaten, RSSI und Wiederholungsabstände auf. Installation und Aufruf stehen in der [Anleitung zum BLE-Mitschnitt](docs/ble-capture-and-validation.md). Das Werkzeug ist kein vollständiger OpenDroneID-Decoder und kein Konformitätsnachweis.
 
 ## Betreiber- und Gerätekennungen
 

@@ -14,6 +14,15 @@ Die Arduino-Version verwendet BLE Legacy Advertising auf LE 1M PHY. Das ist der 
 
 Extended Advertising und LE Coded PHY sind in dieser Arduino-Version nicht aktiviert. Eine spätere Langstreckenvariante würde einen speziell konfigurierten ESP32-Build und geeignete Empfangstechnik erfordern. Es wird keine bestimmte Reichweite zugesichert.
 
+## Verhalten bei ungültigen GPS-Daten
+
+- Eine Location-Nachricht wird nur bei aktuellen und ausreichend vollständigen GPS-Daten veröffentlicht.
+- Wenn die zuletzt ausgesendete Nachricht eine Location-Nachricht war und deren GPS-Daten ungültig oder älter als drei Sekunden werden, stoppt die Firmware das Advertising.
+- Das Advertising startet erst wieder, wenn eine neue gültige Nachricht bereitsteht. Andere zulässige Nachrichtentypen können weiterhin gesendet werden.
+- Beim FC werden unbekannte Satellitenzahlen (`255`) nicht als gültiger Satellitenfix gewertet. Beim M10 wird zusätzlich das Alter des Satellitenfelds geprüft.
+
+Diese Schutzlogik ist statisch im Quellcode umgesetzt, aber noch nicht am realen Funkmodul getestet.
+
 ## Datenquellen und Höhenbezug
 
 ### FC / MAVLink

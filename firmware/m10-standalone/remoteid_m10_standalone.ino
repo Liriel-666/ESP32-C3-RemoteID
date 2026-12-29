@@ -16,6 +16,7 @@
 #include <NimBLEDevice.h>
 #include <TinyGPSPlus.h>
 #include <stdlib.h>
+#include <math.h>
 
 // ---- Einstellungen ----
 const char OPERATOR_ID[] = "";             // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
@@ -33,11 +34,20 @@ TinyGPSCustom geoidGN(gps, "GNGGA", 11);
 TinyGPSCustom geoidGA(gps, "GAGGA", 11);
 TinyGPSCustom geoidGB(gps, "GBGGA", 11);
 TinyGPSCustom geoidGL(gps, "GLGGA", 11);
+// GGA-Fixqualitaet (Feld 6): Koordinaten allein bedeuten noch keinen gueltigen Fix.
+TinyGPSCustom fixQualityGP(gps, "GPGGA", 6);
+TinyGPSCustom fixQualityGN(gps, "GNGGA", 6);
+TinyGPSCustom fixQualityGA(gps, "GAGGA", 6);
+TinyGPSCustom fixQualityGB(gps, "GBGGA", 6);
+TinyGPSCustom fixQualityGL(gps, "GLGGA", 6);
 bool haveHome = false;
 double homeLat = 0.0, homeLon = 0.0;
 double homeAltM = 0.0; // WGS84 ellipsoid height
 
 NimBLEAdvertising *adv = nullptr;
+NimBLEAdvertisementData advData; // Einmalige Datenstruktur, kein lokales Vector-Objekt pro Nachricht
+bool advertisingRunning = false;
+int lastAdvertisedType = -1;
 
 // ---- OpenDroneID Hilfsfunktionen ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
@@ -55,7 +65,7 @@ int64_t daysFromCivil(int y, unsigned m, unsigned d) {
 
 bool utcUnixSeconds(uint64_t &seconds) {
   if (!gps.date.isValid() || !gps.time.isValid() ||
-      gps.date.age() > 3000 || gps.time.age() > 3000) return false;
+      gps.date.age() >= 3000 || gps.time.age() >= 3000) return false;
   const int y = gps.date.year();
   if (y < 2020 || y > 2099) return false;
   seconds = (uint64_t)(daysFromCivil(y, gps.date.month(), gps.date.day()) * 86400LL +
@@ -67,31 +77,55 @@ uint16_t encAlt(double meters) {
   return (uint16_t)constrain((long)lround((meters + 1000.0) * 2.0), 0L, 65535L);
 }
 
-bool getGeoidSeparation(double &meters) {
-  if (geoidGN.isValid() && geoidGN.age() < 3000) meters = atof(geoidGN.value());
-  else if (geoidGP.isValid() && geoidGP.age() < 3000) meters = atof(geoidGP.value());
-  else if (geoidGA.isValid() && geoidGA.age() < 3000) meters = atof(geoidGA.value());
-  else if (geoidGB.isValid() && geoidGB.age() < 3000) meters = atof(geoidGB.value());
-  else if (geoidGL.isValid() && geoidGL.age() < 3000) meters = atof(geoidGL.value());
-  else return false;
+bool parseFreshNumber(TinyGPSCustom &field, double &value) {
+  if (!field.isValid() || field.age() >= 3000) return false;
+  const char *raw = field.value();
+  if (raw == nullptr || raw[0] == '\0') return false;
+  char *end = nullptr;
+  double parsed = strtod(raw, &end);
+  if (end == raw || *end != '\0' || !isfinite(parsed)) return false;
+  value = parsed;
   return true;
+}
+
+bool getGeoidSeparation(double &meters) {
+  return parseFreshNumber(geoidGN, meters) ||
+         parseFreshNumber(geoidGP, meters) ||
+         parseFreshNumber(geoidGA, meters) ||
+         parseFreshNumber(geoidGB, meters) ||
+         parseFreshNumber(geoidGL, meters);
+}
+
+bool validGgaQuality(TinyGPSCustom &field) {
+  double quality = 0.0;
+  return parseFreshNumber(field, quality) &&
+         quality >= 1.0 && quality <= 8.0 && floor(quality) == quality;
+}
+
+bool hasValidGgaFix() {
+  return validGgaQuality(fixQualityGN) ||
+         validGgaQuality(fixQualityGP) ||
+         validGgaQuality(fixQualityGA) ||
+         validGgaQuality(fixQualityGB) ||
+         validGgaQuality(fixQualityGL);
 }
 
 bool gpsUsable() {
   double geoidSeparation = 0.0;
-  return gps.location.isValid() &&
+  return hasValidGgaFix() &&
+         gps.location.isValid() &&
          gps.location.age() < 3000 &&
          gps.altitude.isValid() &&
          gps.altitude.age() < 3000 &&
          getGeoidSeparation(geoidSeparation) &&
          gps.satellites.isValid() &&
+         gps.satellites.age() < 3000 &&
          gps.satellites.value() >= 4;
 }
 
 bool locationUsable() {
-  return gpsUsable() &&
-         gps.speed.isValid() && gps.speed.age() < 3000 &&
-         gps.course.isValid() && gps.course.age() < 3000;
+  // Position/altitude/fix must be valid; course and speed have explicit ODID unknown values.
+  return gpsUsable();
 }
 
 double currentEllipsoidAltitudeM() {
@@ -101,14 +135,22 @@ double currentEllipsoidAltitudeM() {
 }
 
 double currentSpeedMps() {
-  if (!gps.speed.isValid() || gps.speed.age() > 3000) return 255.0;
+  if (!gps.speed.isValid() || gps.speed.age() >= 3000) return 255.0;
   return gps.speed.mps();
 }
 
 int currentCourseDeg() {
-  if (!gps.course.isValid() || gps.course.age() > 3000) return 0; // Kurs nicht verfuegbar; Genauigkeit bleibt unbekannt
+  if (!gps.course.isValid() || gps.course.age() >= 3000) return 361; // OpenDroneID: unknown direction
   int d = (int)round(gps.course.deg());
   return (d % 360 + 360) % 360;
+}
+
+void stopStaleLocationAdvertisement() {
+  if (advertisingRunning && lastAdvertisedType == 1 && !locationUsable()) {
+    adv->stop();
+    advertisingRunning = adv->isAdvertising();
+    if (!advertisingRunning) lastAdvertisedType = -1;
+  }
 }
 
 void basicId(uint8_t *m) {
@@ -120,7 +162,7 @@ void basicId(uint8_t *m) {
 void location(uint8_t *m) {
   bool ok = locationUsable();
   double speed = ok ? currentSpeedMps() : 255.0;
-  int dir = ok ? currentCourseDeg() : 0;
+  int dir = ok ? currentCourseDeg() : 361;
   double geoAltitude = ok ? currentEllipsoidAltitudeM() : -1000.0;
   double height = (ok && haveHome) ? geoAltitude - homeAltM : -1000.0;
 
@@ -182,7 +224,14 @@ void sendMessage(int type) {
 
   // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
   if (type == 0 && REMOTE_ID_ID[0] == 0) return;
-  if (type == 1 && (!haveHome || !locationUsable())) return;
+  if (type == 1 && (!haveHome || !locationUsable())) {
+    if (advertisingRunning && lastAdvertisedType == 1) {
+      adv->stop();
+      advertisingRunning = adv->isAdvertising();
+      if (!advertisingRunning) lastAdvertisedType = -1;
+    }
+    return;
+  }
   if (type == 4 && !haveHome) return;
   if (type == 5 && OPERATOR_ID[0] == 0) return;
 
@@ -193,9 +242,22 @@ void sendMessage(int type) {
 
   b[5] = counter[type]++;
 
-  NimBLEAdvertisementData data;
-  data.addData(b, sizeof(b));
-  adv->setAdvertisementData(data);
+  advData.clearData();
+  if (!advData.addData(b, sizeof(b)) || !adv->setAdvertisementData(advData)) {
+    // Bei einem BLE-Host-/Controllerfehler Advertising beenden und spaeter neu versuchen.
+    adv->stop();
+    advertisingRunning = adv->isAdvertising();
+    if (!advertisingRunning) lastAdvertisedType = -1;
+    return;
+  }
+  if (!adv->isAdvertising() && !adv->start()) {
+    advertisingRunning = adv->isAdvertising();
+    if (advertisingRunning) lastAdvertisedType = type;
+    else lastAdvertisedType = -1;
+    return;
+  }
+  advertisingRunning = adv->isAdvertising();
+  if (advertisingRunning) lastAdvertisedType = type;
 }
 
 void setup() {
@@ -213,8 +275,7 @@ void setup() {
   adv->setMinInterval(160); // 100 ms
   adv->setMaxInterval(160);
 
-  sendMessage(0);
-  adv->start();
+  // Advertising startet erst, wenn eine gueltige Nachricht vorliegt.
 
   Serial.println("Remote ID standalone gestartet; warte auf M10-NMEA...");
 }
@@ -224,9 +285,10 @@ void loop() {
     char c = (char)Serial1.read();
     gps.encode(c);
   }
+  stopStaleLocationAdvertisement();
 
   // Home einmalig beim ersten brauchbaren GPS-Fix setzen.
-  if (!haveHome && gpsUsable() && gps.satellites.value() >= 8) {
+  if (!haveHome && gpsUsable() && gps.satellites.age() < 3000 && gps.satellites.value() >= 8) {
     haveHome = true;
     homeLat = gps.location.lat();
     homeLon = gps.location.lng();

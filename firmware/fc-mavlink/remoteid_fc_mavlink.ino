@@ -25,6 +25,9 @@ Gps gps = {};
 bool haveHome = false;
 int32_t homeLat, homeLon, homeAltMm;
 NimBLEAdvertising *adv = nullptr;
+NimBLEAdvertisementData advData; // Einmalige Datenstruktur, kein lokales Vector-Objekt pro Nachricht
+bool advertisingRunning = false;
+int lastAdvertisedType = -1;
 
 // ---- MAVLink (v1 und v2), nur GPS_RAW_INT ----
 uint16_t crcAdd(uint16_t crc, uint8_t b) {
@@ -68,15 +71,15 @@ void parseByte(uint8_t c) {
   memcpy(p, f + hdr, min(len, 60));
 
   memcpy(&gps.unixUsec, p, 8); // GPS_RAW_INT.time_usec; nur Unix-Zeitwerte werden spaeter akzeptiert
-  memcpy(&gps.lat, p + 8, 4);
-  memcpy(&gps.lon, p + 12, 4);
-  memcpy(&gps.altMm, p + 16, 4); // MSL altitude
+  gps.fix = p[8]; // fix_type
+  memcpy(&gps.lat, p + 9, 4);
+  memcpy(&gps.lon, p + 13, 4);
+  memcpy(&gps.altMm, p + 17, 4); // MSL altitude
+  memcpy(&gps.vel, p + 25, 2);
+  memcpy(&gps.cog, p + 27, 2);
+  gps.sats = p[29]; // satellites_visible
   gps.altEllipsoidValid = len >= 34;
   if (gps.altEllipsoidValid) memcpy(&gps.altEllipsoidMm, p + 30, 4); // MAVLink 2 extension: WGS84 ellipsoid altitude
-  memcpy(&gps.vel, p + 24, 2);
-  memcpy(&gps.cog, p + 26, 2);
-  gps.fix = p[28];
-  gps.sats = p[29];
   gps.ms = millis();
 }
 
@@ -92,6 +95,19 @@ bool utcUnixSeconds(uint64_t &seconds) {
   return true;
 }
 
+bool locationUsable() {
+  return haveHome && gps.fix >= 3 && gps.sats != 255 && gps.sats >= 4 &&
+         millis() - gps.ms < 3000 && gps.altEllipsoidValid;
+}
+
+void stopStaleLocationAdvertisement() {
+  if (advertisingRunning && lastAdvertisedType == 1 && !locationUsable()) {
+    adv->stop();
+    advertisingRunning = adv->isAdvertising();
+    if (!advertisingRunning) lastAdvertisedType = -1;
+  }
+}
+
 uint16_t encAlt(float m) {
   return (uint16_t)constrain((int)lroundf((m + 1000.0f) * 2.0f), 0, 65535);
 }
@@ -104,8 +120,9 @@ void basicId(uint8_t *m) {
 
 void location(uint8_t *m) {
   bool ok = gps.fix >= 3 && millis() - gps.ms < 3000;
+  // OpenDroneID unknown horizontal speed = 255 m/s; unknown direction = 361 degrees.
   float speed = gps.vel != 0xFFFF ? gps.vel / 100.0f : 255.0f;
-  int dir = gps.cog != 0xFFFF ? ((gps.cog + 50U) / 100U) % 360U : 0;
+  int dir = gps.cog != 0xFFFF ? ((gps.cog + 50U) / 100U) % 360U : 361;
   float geoAltitude = gps.altEllipsoidValid ? gps.altEllipsoidMm / 1000.0f : -1000.0f;
   float height = (ok && haveHome && gps.altEllipsoidValid)
                    ? (gps.altEllipsoidMm - homeAltMm) / 1000.0f : -1000.0f;
@@ -156,9 +173,14 @@ void sendMessage(int type) {
 
   // Leere Kennungen nicht als gueltige Basic-ID/Operator-ID aussenden.
   if (type == 0 && REMOTE_ID_ID[0] == 0) return;
-  if (type == 1 && (!haveHome || gps.fix < 3 || gps.sats < 4 ||
-                    millis() - gps.ms >= 3000 || !gps.altEllipsoidValid ||
-                    gps.vel == 0xFFFF || gps.cog == 0xFFFF)) return;
+  if (type == 1 && !locationUsable()) {
+    if (advertisingRunning && lastAdvertisedType == 1) {
+      adv->stop();
+      advertisingRunning = adv->isAdvertising();
+      if (!advertisingRunning) lastAdvertisedType = -1;
+    }
+    return;
+  }
   if (type == 4 && !haveHome) return;
   if (type == 5 && OPERATOR_ID[0] == 0) return;
 
@@ -168,9 +190,22 @@ void sendMessage(int type) {
   else operatorId(m);
 
   b[5] = counter[type]++;
-  NimBLEAdvertisementData data;
-  data.addData(b, sizeof(b));
-  adv->setAdvertisementData(data);
+  advData.clearData();
+  if (!advData.addData(b, sizeof(b)) || !adv->setAdvertisementData(advData)) {
+    // Bei einem BLE-Host-/Controllerfehler Advertising beenden und spaeter neu versuchen.
+    adv->stop();
+    advertisingRunning = adv->isAdvertising();
+    if (!advertisingRunning) lastAdvertisedType = -1;
+    return;
+  }
+  if (!adv->isAdvertising() && !adv->start()) {
+    advertisingRunning = adv->isAdvertising();
+    if (advertisingRunning) lastAdvertisedType = type;
+    else lastAdvertisedType = -1;
+    return;
+  }
+  advertisingRunning = adv->isAdvertising();
+  if (advertisingRunning) lastAdvertisedType = type;
 }
 
 void setup() {
@@ -185,14 +220,14 @@ void setup() {
   adv->setMinInterval(160); // 100 ms
   adv->setMaxInterval(160);
 
-  sendMessage(0);
-  adv->start();
+  // Advertising startet erst, wenn eine gueltige Nachricht vorliegt.
 }
 
 void loop() {
   while (Serial1.available()) parseByte(Serial1.read());
+  stopStaleLocationAdvertisement();
 
-  if (!haveHome && gps.fix >= 3 && gps.sats >= 8 && gps.altEllipsoidValid &&
+  if (!haveHome && gps.fix >= 3 && gps.sats != 255 && gps.sats >= 8 && gps.altEllipsoidValid &&
       millis() - gps.ms < 3000) {
     homeLat = gps.lat;
     homeLon = gps.lon;
