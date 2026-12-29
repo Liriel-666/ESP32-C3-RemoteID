@@ -1,13 +1,13 @@
 // Remote ID Sender: ESP32-C3 + Betaflight MAVLink (nur Empfang), Bluetooth 4 Legacy
 // Arduino IDE: Board "ESP32C3 Dev Module", "USB CDC On Boot: Enabled"
 // Bibliothek: NimBLE-Arduino 2.x (h2zero)
-// Selbstbau / nicht zertifiziert. Die Gerätekennung unten ist frei vergeben.
+// Selbstbau / nicht zertifiziert. Betreiber- und Gerätekennung bleiben absichtlich leer.
 
 #include <NimBLEDevice.h>
 
 // ---- Einstellungen ----
-const char OPERATOR_ID[] = "";          // Betreiber-ID selbst eintragen
-const char REMOTE_ID_ID[] = ""; // Frei vergebene Kennung, KEINE ANSI/CTA-Seriennummer
+const char OPERATOR_ID[] = "";          // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
+const char REMOTE_ID_ID[] = "";          // Absichtlich leer; keine ANSI/CTA-Seriennummer
 const int  RX_PIN = 20;                 // FC TX1 -> ESP32-C3 GPIO20 (RX)
 const long BAUD = 57600;
 
@@ -93,7 +93,7 @@ bool utcUnixSeconds(uint64_t &seconds) {
 }
 
 uint16_t encAlt(float m) {
-  return (uint16_t)constrain((m + 1000.0f) * 2.0f, 0.0f, 65535.0f);
+  return (uint16_t)constrain((int)lroundf((m + 1000.0f) * 2.0f), 0, 65535);
 }
 
 void basicId(uint8_t *m) {
@@ -105,7 +105,7 @@ void basicId(uint8_t *m) {
 void location(uint8_t *m) {
   bool ok = gps.fix >= 3 && millis() - gps.ms < 3000;
   float speed = gps.vel != 0xFFFF ? gps.vel / 100.0f : 255.0f;
-  int dir = gps.cog != 0xFFFF ? (gps.cog / 100) % 360 : 0;
+  int dir = gps.cog != 0xFFFF ? ((gps.cog + 50U) / 100U) % 360U : 0;
   float geoAltitude = gps.altEllipsoidValid ? gps.altEllipsoidMm / 1000.0f : -1000.0f;
   float height = (ok && haveHome && gps.altEllipsoidValid)
                    ? (gps.altEllipsoidMm - homeAltMm) / 1000.0f : -1000.0f;
@@ -118,8 +118,8 @@ void location(uint8_t *m) {
   m[0] = 0x12;
   m[1] = (status << 4) | (west ? 2 : 0) | (mult ? 1 : 0);
   m[2] = west ? dir - 180 : dir;
-  m[3] = mult ? (uint8_t)min((speed - 63.75f) / 0.75f, 255.0f)
-              : (uint8_t)(speed / 0.25f);
+  m[3] = mult ? (uint8_t)constrain((int)lroundf((speed - 63.75f) / 0.75f), 0, 255)
+              : (uint8_t)constrain((int)lroundf(speed / 0.25f), 0, 255);
   m[4] = 126; // Vertikalgeschwindigkeit unbekannt
   put32(m + 5, ok ? gps.lat : 0);
   put32(m + 9, ok ? gps.lon : 0);
