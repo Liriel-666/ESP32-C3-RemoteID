@@ -82,7 +82,7 @@ void parseByte(uint8_t c) {
 
 // ---- Open Drone ID ----
 void put16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
-void put32(uint8_t *p, int32_t v)  { memcpy(p, &v, 4); }
+void put32(uint8_t *p, uint32_t v)  { memcpy(p, &v, 4); }
 
 bool utcUnixSeconds(uint64_t &seconds) {
   // MAVLink erlaubt Unix-Epoch ODER Zeit seit Boot. Nur frische, plausible Unix-Werte verwenden.
