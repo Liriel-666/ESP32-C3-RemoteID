@@ -1,6 +1,6 @@
 import unittest
 
-from odid_decode import decode_message
+from tools.odid_decode import decode_message
 
 
 class DecodeMessageTests(unittest.TestCase):
@@ -39,6 +39,7 @@ class DecodeMessageTests(unittest.TestCase):
     def test_unknown_location_values(self):
         message = bytearray(25)
         message[0] = 0x12
+        message[1] = 0x02  # west flag plus unknown direction encoding
         message[2] = 181
         message[3] = 255
         message[13:19] = b"\\0" * 6
