@@ -7,11 +7,15 @@ Sketch: `remoteid_m10_standalone.ino`
 - GPS TX -> ESP32-C3 GPIO20 (RX).
 - ESP32-C3 GPIO21 (TX) -> GPS RX, falls GPS-Konfiguration über UART benötigt wird.
 - Gemeinsame Masse erforderlich.
-- Zeitquelle: Datum und UTC-Zeit aus NMEA (TinyGPSPlus `date`/`time`), typischerweise aus RMC oder einem passenden NMEA-Datensatz. Datum und Zeit müssen gültig und aktuell sein.
+- Datum und UTC-Zeit stammen aus NMEA (typischerweise RMC).
+- Geschwindigkeit und Kurs über Grund müssen aktuell aus RMC verfügbar sein.
+- Die geodätische Höhe wird als GGA-MSL-Höhe plus GGA-Geoidseparation (Feld 11) berechnet. Der Sketch akzeptiert mehrere übliche u-blox-Talker-IDs (GP/GN/GA/GB/GL). Ohne aktuelle Geoidseparation wird keine Location-Nachricht gesendet.
 - OpenDroneID Location-Zeit: Zehntelsekunden seit Beginn der UTC-Stunde. System-Zeit: Sekunden seit 2019-01-01 UTC.
 
 Bibliotheken:
 - NimBLE-Arduino 2.x
-- TinyGPSPlus
+- TinyGPSPlus (Mikal Hart)
 
-Der Sketch ist unabhängig vom DJI-Flugcontroller. Das Vorhandensein eines TX-Pins bedeutet nicht, dass aktuell GPS-Konfigurationsbefehle gesendet werden. Höhenbezug, Zeitstempel und alle ausgesendeten Felder sind vor Verwendung zu validieren.
+Der Sketch ist unabhängig vom DJI-Flugcontroller. GPIO21 ist initialisiert, sendet aber derzeit keine GPS-Konfigurationsbefehle.
+
+Der Sketch ist ein Prototyp. Vor Verwendung müssen NMEA-Ausgabe, Geoidseparation, Datum/Zeit, Geschwindigkeit, Kurs, Höhenbezug, BLE-Transport und alle OpenDroneID-Felder am konkreten GPS-Modul geprüft werden.
