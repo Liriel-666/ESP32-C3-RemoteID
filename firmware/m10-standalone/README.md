@@ -1,5 +1,9 @@
 # M10 Standalone
 
+> **EXPERIMENTELL — NICHT ZERTIFIZIERT**
+>
+> Dieser Sketch ist ausschließlich experimentelle Entwicklungssoftware. Er ist kein zertifiziertes, zugelassenes oder als EU-konform bewertetes Remote-ID-System. Für dieses Projekt liegen keine Konformitätsbewertung, EU-Konformitätserklärung oder CE-Kennzeichnung vor. Weder der Sketch noch seine BLE-Aussendungen dürfen als Nachweis einer Zertifizierung, Zulassung oder rechtlichen Konformität dargestellt oder verwendet werden. Ein empfangbares/dekodierbares OpenDroneID-Signal beweist keine Zertifizierung. Verwendung und Prüfung erfolgen eigenverantwortlich.
+
 Sketch: `remoteid_m10_standalone.ino`
 
 - ESP32-C3 liest NMEA direkt vom u-blox-M10-GPS.
@@ -19,4 +23,4 @@ Bibliotheken:
 
 Der Sketch ist unabhängig vom DJI-Flugcontroller. GPIO21 ist initialisiert, sendet aber derzeit keine GPS-Konfigurationsbefehle.
 
-Der Sketch ist ein Prototyp. Vor Verwendung müssen NMEA-Ausgabe, Geoidseparation, Datum/Zeit, Geschwindigkeit, Kurs, Höhenbezug, BLE-Transport und alle OpenDroneID-Felder am konkreten GPS-Modul geprüft werden.
+Der Sketch ist ein Prototyp. Vor Verwendung müssen NMEA-Ausgabe, Geoidseparation, Datum/Zeit, Geschwindigkeit, Kurs, Höhenbezug, BLE-Transport und alle OpenDroneID-Felder am konkreten GPS-Modul geprüft werden. Es wird keine Aussage über Zertifizierung oder EU-Konformität getroffen.
