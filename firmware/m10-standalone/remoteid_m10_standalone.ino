@@ -74,10 +74,10 @@ uint16_t encAlt(double meters) {
 bool parseFreshNumber(TinyGPSCustom &field, double &value) {
   if (!field.isValid() || field.age() >= 3000) return false;
   const char *raw = field.value();
-  if (raw == nullptr || raw[0] == '\\0') return false;
+  if (raw == nullptr || raw[0] == '\0') return false;
   char *end = nullptr;
   double parsed = strtod(raw, &end);
-  if (end == raw || *end != '\\0' || !isfinite(parsed)) return false;
+  if (end == raw || *end != '\0' || !isfinite(parsed)) return false;
   value = parsed;
   return true;
 }
