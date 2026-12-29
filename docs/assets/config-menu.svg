@@ -1,23 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="620" viewBox="0 0 760 620" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="760" viewBox="0 0 760 760" role="img" aria-labelledby="title desc">
 <title id="title">Remote ID Web-Konfigurationsmenü</title>
-<desc id="desc">Schlichtes mobiles Webmenü mit Feldern für Gerätekennung und Betreiberkennung sowie einem Schalter für die optionale Systemnachricht.</desc>
-<rect width="760" height="620" rx="22" fill="#eef1f4"/>
-<rect x="125" y="34" width="510" height="552" rx="18" fill="#fff" stroke="#d7dce2" stroke-width="2"/>
-<text x="165" y="83" font-family="Arial,sans-serif" font-size="29" font-weight="700" fill="#18212b">Remote ID</text>
-<text x="165" y="111" font-family="Arial,sans-serif" font-size="15" fill="#65717e">Konfiguration · 192.168.4.1</text>
-<path d="M165 132H595" stroke="#e1e5e9" stroke-width="2"/>
-<text x="165" y="176" font-family="Arial,sans-serif" font-size="19" font-weight="700" fill="#26313d">IDs</text>
-<text x="165" y="211" font-family="Arial,sans-serif" font-size="15" fill="#354150">Gerätekennung / Basic ID</text>
-<rect x="165" y="225" width="430" height="48" rx="7" fill="#fff" stroke="#bfc8d1" stroke-width="2"/>
-<text x="182" y="255" font-family="Arial,sans-serif" font-size="15" fill="#9aa3ad">Gerätekennung eingeben</text>
-<text x="165" y="310" font-family="Arial,sans-serif" font-size="15" fill="#354150">Betreiberkennung / Operator ID</text>
-<rect x="165" y="324" width="430" height="48" rx="7" fill="#fff" stroke="#bfc8d1" stroke-width="2"/>
-<text x="182" y="354" font-family="Arial,sans-serif" font-size="15" fill="#9aa3ad">Betreiberkennung eingeben</text>
-<path d="M165 399H595" stroke="#e1e5e9" stroke-width="2"/>
-<text x="165" y="439" font-family="Arial,sans-serif" font-size="18" font-weight="700" fill="#26313d">Optionale Zusatznachricht</text>
-<text x="165" y="480" font-family="Arial,sans-serif" font-size="16" fill="#354150">Systemnachricht senden</text>
-<rect x="535" y="456" width="60" height="32" rx="16" fill="#258653"/>
-<circle cx="579" cy="472" r="12" fill="#fff"/>
-<rect x="165" y="515" width="430" height="48" rx="7" fill="#263746"/>
-<text x="380" y="545" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#fff">Speichern</text>
+<desc id="desc">Mobiles Webmenü mit Gerätekennung, Betreiberkennung, Passwortfeld für den WLAN-Hotspot und Schalter für die optionale Systemnachricht. Der Konfigurations-Hotspot ist unter 192.168.0.1 erreichbar.</desc>
+<rect width="760" height="760" rx="22" fill="#eef1f4"/>
+<rect x="125" y="28" width="510" height="704" rx="18" fill="#fff" stroke="#d7dce2" stroke-width="2"/>
+<text x="165" y="76" font-family="Arial,sans-serif" font-size="29" font-weight="700" fill="#18212b">Remote ID</text>
+<text x="165" y="105" font-family="Arial,sans-serif" font-size="15" fill="#65717e">Konfiguration · 192.168.0.1</text>
+<path d="M165 126H595" stroke="#e1e5e9" stroke-width="2"/>
+<text x="165" y="166" font-family="Arial,sans-serif" font-size="19" font-weight="700" fill="#26313d">IDs</text>
+<text x="165" y="199" font-family="Arial,sans-serif" font-size="15" fill="#354150">Gerätekennung / Basic ID</text>
+<rect x="165" y="211" width="430" height="44" rx="7" fill="#fff" stroke="#bfc8d1" stroke-width="2"/>
+<text x="182" y="239" font-family="Arial,sans-serif" font-size="15" fill="#9aa3ad">Gerätekennung eingeben</text>
+<text x="165" y="288" font-family="Arial,sans-serif" font-size="15" fill="#354150">Betreiberkennung / Operator ID</text>
+<rect x="165" y="300" width="430" height="44" rx="7" fill="#fff" stroke="#bfc8d1" stroke-width="2"/>
+<text x="182" y="328" font-family="Arial,sans-serif" font-size="15" fill="#9aa3ad">Betreiberkennung eingeben</text>
+<path d="M165 367H595" stroke="#e1e5e9" stroke-width="2"/>
+<text x="165" y="405" font-family="Arial,sans-serif" font-size="19" font-weight="700" fill="#26313d">WLAN-Zugang</text>
+<text x="165" y="438" font-family="Arial,sans-serif" font-size="15" fill="#354150">WLAN-Passwort (leer lassen = unveraendert)</text>
+<rect x="165" y="450" width="430" height="44" rx="7" fill="#fff" stroke="#bfc8d1" stroke-width="2"/>
+<text x="182" y="478" font-family="Arial,sans-serif" font-size="17" letter-spacing="3" fill="#65717e">••••••••••</text>
+<text x="165" y="516" font-family="Arial,sans-serif" font-size="12" fill="#65717e">8 bis 63 druckbare ASCII-Zeichen · gilt ab naechstem Hotspot-Start</text>
+<path d="M165 539H595" stroke="#e1e5e9" stroke-width="2"/>
+<text x="165" y="577" font-family="Arial,sans-serif" font-size="18" font-weight="700" fill="#26313d">Optionale Zusatznachricht</text>
+<text x="165" y="614" font-family="Arial,sans-serif" font-size="16" fill="#354150">Systemnachricht senden</text>
+<rect x="535" y="590" width="60" height="32" rx="16" fill="#258653"/>
+<circle cx="579" cy="606" r="12" fill="#fff"/>
+<rect x="165" y="655" width="430" height="48" rx="7" fill="#263746"/>
+<text x="380" y="685" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#fff">Speichern</text>
 </svg>
