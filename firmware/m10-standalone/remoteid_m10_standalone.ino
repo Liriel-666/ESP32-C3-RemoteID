@@ -29,7 +29,7 @@
 const char OPERATOR_ID[] = "";             // Absichtlich leer; nur gueltigen Betreiber-ID-Wert eintragen
 const char REMOTE_ID_ID[] = "";             // Absichtlich leer; keine ANSI/CTA-Seriennummer
 const char CONFIG_AP_SSID[] = "Remote ID EU ESP32 M10";
-const char WIFI_AP_PASSWORD[] = "AENDERN123"; // Vor dem Upload individuell aendern (mind. 8 Zeichen)
+const char WIFI_AP_PASSWORD[] = "Remote ID"; // Standardpasswort; kann in den Einstellungen geaendert werden
 const int GPS_RX_PIN = 20;
 const int GPS_TX_PIN = 21;                 // GPIO21 (TX) -> M10 RX, derzeit ungenutzt
 const long GPS_BAUD = 9600;                // M10 UART-Standard; ggf. an GPS-Konfiguration anpassen
