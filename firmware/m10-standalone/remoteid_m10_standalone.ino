@@ -163,7 +163,7 @@ void setup() {
 void loop() {
   while (Serial1.available()) {
     char c = (char)Serial1.read();
-    if (gps.encode(c)) lastGpsUpdate = millis();
+    gps.encode(c);
   }
 
   // Home einmalig beim ersten brauchbaren GPS-Fix setzen.
