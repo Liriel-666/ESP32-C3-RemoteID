@@ -10,14 +10,9 @@ Die Betreiber-ID und interne Gerätekennung bleiben in beiden Sketches absichtli
 
 ## BLE-Transport
 
-Die Firmware richtet zwei Advertising-Sets ein, die jeweils dieselbe einzelne OpenDroneID-Nachricht ausstrahlen:
+Die Arduino-Version verwendet BLE Legacy Advertising auf LE 1M PHY. Das ist der kompatible Standardweg für möglichst viele Smartphones und BLE-Scan-Apps.
 
-- Legacy Advertising auf LE 1M PHY für die größtmögliche Kompatibilität mit herkömmlichen Smartphone-Scannern.
-- Extended Advertising auf LE Coded PHY als zusätzlicher Langstrecken-Empfangsweg für kompatible Scanner.
-
-Die NimBLE-Erweiterung wird über ESP-IDF aktiviert (`CONFIG_BT_NIMBLE_EXT_ADV=y`); für zwei Advertising-Sets wird ein zusätzlicher Advertising-Satz konfiguriert. Coded PHY ist im Build aktiviert. Die genutzte öffentliche NimBLE-API bietet hier keine getrennte Auswahl bzw. Bestätigung von S=8 gegenüber S=2. Die tatsächlich ausgesendete Codierung muss daher mit geeigneter Empfangstechnik verifiziert werden. Nicht jedes Smartphone oder jede App kann Extended Advertising oder Coded PHY empfangen.
-
-Beide Advertising-Sets sind nicht verbindbar und nicht scannbar. Die BLE-Sendeleistung bleibt zunächst auf 9 dBm. Eine Erhöhung muss unter Berücksichtigung von Modul, Antenne, Antennengewinn und zulässiger abgestrahlter Leistung separat bewertet werden.
+Extended Advertising und LE Coded PHY sind in dieser Arduino-Version nicht aktiviert. Eine spätere Langstreckenvariante würde einen speziell konfigurierten ESP32-Build und geeignete Empfangstechnik erfordern. Es wird keine bestimmte Reichweite zugesichert.
 
 ## Datenquellen und Höhenbezug
 
@@ -33,19 +28,18 @@ Beide Advertising-Sets sind nicht verbindbar und nicht scannbar. Die BLE-Sendele
 - Position, Geschwindigkeit, Kurs, Datum und Uhrzeit stammen aus NMEA.
 - Geodätische Höhe = GGA-MSL-Höhe + GGA-Geoidseparation.
 - Ohne aktuelle Geoidseparation wird keine Location-Nachricht gesendet.
-- Der Sketch verwendet den ESP-IDF-Port von TinyGPS++ als Komponente.
+- Die M10-Variante verwendet TinyGPSPlus.
 
-## Build-System und Bibliotheken
+## Arduino-Bibliotheken
 
-Beide Varianten verwenden ESP-IDF 5.5.2 mit Arduino-ESP32 3.3.7 als IDF-Komponente. BLE wird mit `h2zero/esp-nimble-cpp` 2.6.0 umgesetzt. Die bisherige Arduino-Bibliothek NimBLE-Arduino gehört nicht mehr zum Build. Die M10-Variante verwendet zusätzlich `cinderblocks/esp_tinygpsplusplus` 1.1.1.
+Beide Varianten verwenden NimBLE-Arduino 2.x. Die M10-Variante benötigt zusätzlich TinyGPSPlus. Installation, Boardauswahl und Upload sind in [Arduino IDE: Installation und Upload](arduino-setup.md) beschrieben.
 
 ## Noch nicht nachgewiesen
 
-- Erfolgreicher ESP-IDF-Build beider Varianten.
-- Korrekte Konfiguration und gleichzeitiger Betrieb beider Advertising-Sets auf dem konkreten ESP32-C3-Modul.
-- Tatsächliche PHY-Codierung und Reichweite.
-- Empfang mit unterschiedlichen Android- und iOS-Geräten sowie unterschiedlichen Scan-Apps.
-- Korrekte Dekodierung und Aktualisierungsrate aller ausgesendeten OpenDroneID-Nachrichten.
-- Hardware- und Funkprüfung im eingebauten Zustand.
+- Hardwaretest beider Firmwarevarianten auf dem konkreten ESP32-C3-Board.
+- Korrekte GPS-/MAVLink-Daten im eingebauten Zustand.
+- Empfang mit unterschiedlichen Smartphones und Scan-Apps.
+- Unabhängige Dekodierung und Prüfung aller ausgesendeten OpenDroneID-Felder.
+- Funkreichweite im tatsächlichen Einbauzustand.
 
-Diese Liste ist bewusst als offen gekennzeichnet. Es werden keine erfolgreichen Builds, Hardwaretests, Reichweitenmessungen oder Konformitätsnachweise behauptet.
+Es werden keine erfolgreichen Hardwaretests, Reichweitenmessungen oder Konformitätsnachweise behauptet.
