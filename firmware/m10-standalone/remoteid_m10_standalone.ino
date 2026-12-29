@@ -21,7 +21,7 @@
 const char OPERATOR_ID[] = "";             // Betreiber-ID selbst eintragen
 const char REMOTE_ID_ID[] = ""; // Frei vergebene Kennung
 const int GPS_RX_PIN = 20;
-const int GPS_TX_PIN = 21;                 // M10 TX -> GPIO20
+const int GPS_TX_PIN = 21;                 // GPIO21 (TX) -> M10 RX, derzeit ungenutzt
 const long GPS_BAUD = 9600;                // M10 UART-Standard; ggf. an GPS-Konfiguration anpassen
 
 // ---- GPS / Home ----
