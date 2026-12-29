@@ -1,4 +1,4 @@
-name: Arduino ESP32-C3 build
+name: ESP-IDF ESP32-C3 build
 
 on:
   push:
@@ -8,43 +8,25 @@ on:
   workflow_dispatch:
 
 jobs:
-  compile:
+  build:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           - variant: fc-mavlink
-            source: firmware/fc-mavlink/remoteid_fc_mavlink.ino
-            sketch: remoteid_fc_mavlink
+            project: firmware/fc-mavlink
           - variant: m10-standalone
-            source: firmware/m10-standalone/remoteid_m10_standalone.ino
-            sketch: remoteid_m10_standalone
+            project: firmware/m10-standalone
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Arduino CLI
-        uses: arduino/setup-arduino-cli@v2
-
-      - name: Install ESP32 core
-        run: |
-          arduino-cli core update-index
-          arduino-cli core install esp32:esp32
-
-      - name: Install NimBLE-Arduino
-        run: arduino-cli lib install NimBLE-Arduino
-
-      - name: Install TinyGPSPlus
-        if: matrix.variant == 'm10-standalone'
-        run: arduino-cli lib install TinyGPSPlus
-
-      - name: Prepare Arduino sketch directory
-        run: |
-          mkdir -p "$RUNNER_TEMP/${{ matrix.sketch }}"
-          cp "${{ matrix.source }}" "$RUNNER_TEMP/${{ matrix.sketch }}/${{ matrix.sketch }}.ino"
-
-      - name: Compile ${{ matrix.variant }}
-        run: |
-          arduino-cli compile --fqbn esp32:esp32:esp32c3 "$RUNNER_TEMP/${{ matrix.sketch }}"
+      - name: Build ${{ matrix.variant }} with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.2
+          target: esp32c3
+          path: ${{ matrix.project }}
+          command: idf.py set-target esp32c3 && idf.py build
