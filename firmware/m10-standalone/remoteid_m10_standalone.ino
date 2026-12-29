@@ -228,14 +228,17 @@ bool parseFreshNumber(TinyGPSCustom &field, double &value) {
   return true;
 }
 
+bool parseGeoidField(TinyGPSCustom &field, double &meters) {
+  return parseFreshNumber(field, meters) && meters >= -200.0 && meters <= 200.0;
+}
+
 bool getGeoidSeparation(double &meters) {
-  bool found = parseFreshNumber(geoidGN, meters) ||
-               parseFreshNumber(geoidGP, meters) ||
-               parseFreshNumber(geoidGA, meters) ||
-               parseFreshNumber(geoidGB, meters) ||
-               parseFreshNumber(geoidGL, meters);
-  // Reject malformed but numeric NMEA values before using them as an altitude correction.
-  return found && meters >= -200.0 && meters <= 200.0;
+  // Try the next talker ID if a fresh field contains an implausible numeric value.
+  return parseGeoidField(geoidGN, meters) ||
+         parseGeoidField(geoidGP, meters) ||
+         parseGeoidField(geoidGA, meters) ||
+         parseGeoidField(geoidGB, meters) ||
+         parseGeoidField(geoidGL, meters);
 }
 
 bool validGgaQuality(TinyGPSCustom &field) {
@@ -452,7 +455,7 @@ void loop() {
   static uint32_t lastLog = 0;
   static uint8_t i = 0;
 
-  const uint8_t order[] = {1, 0, 1, 4, 1, 5};
+  static const uint8_t order[] = {1, 0, 1, 4, 1, 5};
 
   if (millis() - lastTx >= 150) {
     lastTx = millis();

@@ -35,6 +35,7 @@ class FirmwareInvariantTests(unittest.TestCase):
     def test_m10_rejects_implausible_altitude_corrections(self):
         source = (self.root / "firmware/m10-standalone/remoteid_m10_standalone.ino").read_text()
         self.assertIn("meters >= -200.0 && meters <= 200.0", source)
+        self.assertIn("parseGeoidField(geoidGL, meters)", source)
         self.assertIn("mslAltitude >= -1000.0 && mslAltitude <= 100000.0", source)
 
     def test_identity_placeholders_remain_empty(self):

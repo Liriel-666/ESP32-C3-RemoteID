@@ -208,8 +208,8 @@ void parseByte(uint8_t c) {
   crc = crcAdd(crc, 24); // CRC_EXTRA von GPS_RAW_INT
   if (crc != (uint16_t)(f[hdr + len] | (f[hdr + len + 1] << 8))) return;
 
-  uint8_t p[60] = {0}; // MAVLink 2 darf Nullbytes am Ende kuerzen
-  memcpy(p, f + hdr, min(len, 60));
+  // Read directly from the static frame buffer; avoids a 60-byte stack copy.
+  const uint8_t *p = f + hdr;
 
   // MAVLink common.xml GPS_RAW_INT payload layout (byte offsets):
   // time_usec 0, lat 8, lon 12, alt 16, eph 20, epv 22,
@@ -399,7 +399,7 @@ void loop() {
 
   static uint32_t last = 0, lastLog = 0;
   static int i = 0;
-  const int order[] = {1, 0, 1, 4, 1, 5};
+  static const uint8_t order[] = {1, 0, 1, 4, 1, 5};
 
   if (millis() - last >= 150) {
     last = millis();
