@@ -223,8 +223,14 @@ void parseByte(uint8_t c) {
   gps.fix = p[28]; // fix_type
   gps.sats = p[29]; // satellites_visible
   gps.payloadLen = (uint8_t)len;
-  gps.altEllipsoidValid = len >= 34;
-  if (gps.altEllipsoidValid) memcpy(&gps.altEllipsoidMm, p + 30, 4); // MAVLink 2 extension: WGS84 ellipsoid altitude
+  gps.altEllipsoidValid = false;
+  if (len >= 34) {
+    memcpy(&gps.altEllipsoidMm, p + 30, 4); // MAVLink 2 extension: WGS84 ellipsoid altitude
+    // Reject MAVLink's INT32_MAX unknown sentinel and physically implausible values.
+    gps.altEllipsoidValid = gps.altEllipsoidMm != 2147483647L &&
+                            gps.altEllipsoidMm >= -1000000L &&
+                            gps.altEllipsoidMm <= 100000000L;
+  }
   gps.ms = millis();
 }
 
@@ -240,9 +246,14 @@ bool utcUnixSeconds(uint64_t &seconds) {
   return true;
 }
 
+bool gpsCoordinatesValid() {
+  return gps.lat >= -900000000L && gps.lat <= 900000000L &&
+         gps.lon >= -1800000000L && gps.lon <= 1800000000L;
+}
+
 bool locationUsable() {
   return haveHome && gps.fix >= 3 && gps.sats != 255 && gps.sats >= 4 &&
-         millis() - gps.ms < 3000 && gps.altEllipsoidValid;
+         gpsCoordinatesValid() && millis() - gps.ms < 3000 && gps.altEllipsoidValid;
 }
 
 void stopStaleLocationAdvertisement() {
@@ -377,7 +388,8 @@ void loop() {
   while (Serial1.available()) parseByte(Serial1.read());
   stopStaleLocationAdvertisement();
 
-  if (!haveHome && gps.fix >= 3 && gps.sats != 255 && gps.sats >= 8 && gps.altEllipsoidValid &&
+  if (!haveHome && gps.fix >= 3 && gps.sats != 255 && gps.sats >= 8 &&
+      gpsCoordinatesValid() && gps.altEllipsoidValid &&
       millis() - gps.ms < 3000) {
     homeLat = gps.lat;
     homeLon = gps.lon;

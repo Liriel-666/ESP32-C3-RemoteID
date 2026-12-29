@@ -19,6 +19,8 @@ class FirmwareInvariantTests(unittest.TestCase):
             "gps.fix = p[28]",
             "gps.sats = p[29]",
             "memcpy(&gps.altEllipsoidMm, p + 30, 4)",
+            "gps.altEllipsoidMm != 2147483647L",
+            "gpsCoordinatesValid()",
         )
         for field_access in expected:
             with self.subTest(field=field_access):
@@ -29,6 +31,11 @@ class FirmwareInvariantTests(unittest.TestCase):
         self.assertIn("Update.installSignature(&verifier_)", source)
         self.assertIn("Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)", source)
         self.assertIn("Update.end(true)", source)
+
+    def test_m10_rejects_implausible_altitude_corrections(self):
+        source = (self.root / "firmware/m10-standalone/remoteid_m10_standalone.ino").read_text()
+        self.assertIn("meters >= -200.0 && meters <= 200.0", source)
+        self.assertIn("mslAltitude >= -1000.0 && mslAltitude <= 100000.0", source)
 
     def test_identity_placeholders_remain_empty(self):
         for relative in (

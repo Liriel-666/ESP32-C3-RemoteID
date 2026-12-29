@@ -229,11 +229,13 @@ bool parseFreshNumber(TinyGPSCustom &field, double &value) {
 }
 
 bool getGeoidSeparation(double &meters) {
-  return parseFreshNumber(geoidGN, meters) ||
-         parseFreshNumber(geoidGP, meters) ||
-         parseFreshNumber(geoidGA, meters) ||
-         parseFreshNumber(geoidGB, meters) ||
-         parseFreshNumber(geoidGL, meters);
+  bool found = parseFreshNumber(geoidGN, meters) ||
+               parseFreshNumber(geoidGP, meters) ||
+               parseFreshNumber(geoidGA, meters) ||
+               parseFreshNumber(geoidGB, meters) ||
+               parseFreshNumber(geoidGL, meters);
+  // Reject malformed but numeric NMEA values before using them as an altitude correction.
+  return found && meters >= -200.0 && meters <= 200.0;
 }
 
 bool validGgaQuality(TinyGPSCustom &field) {
@@ -252,11 +254,13 @@ bool hasValidGgaFix() {
 
 bool gpsUsable() {
   double geoidSeparation = 0.0;
+  double mslAltitude = gps.altitude.meters();
   return hasValidGgaFix() &&
          gps.location.isValid() &&
          gps.location.age() < 3000 &&
          gps.altitude.isValid() &&
          gps.altitude.age() < 3000 &&
+         isfinite(mslAltitude) && mslAltitude >= -1000.0 && mslAltitude <= 100000.0 &&
          getGeoidSeparation(geoidSeparation) &&
          gps.satellites.isValid() &&
          gps.satellites.age() < 3000 &&
