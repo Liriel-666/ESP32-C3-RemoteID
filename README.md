@@ -17,79 +17,47 @@ Zwei getrennte ESP32-C3-Prototypen zur experimentellen Erprobung von Direct Remo
 - Keine EU-Konformitätsbewertung, keine EU-Konformitätserklärung und keine CE-Kennzeichnung für dieses Projekt.
 - Keine Behauptung, dass die Firmware die Delegierte Verordnung (EU) 2019/945, die Durchführungsverordnung (EU) 2019/947 oder andere Vorschriften vollständig erfüllt.
 - Ein technisch dekodierbares OpenDroneID-BLE-Signal ist kein Nachweis für Zertifizierung oder Konformität.
-- Die Firmware und die Dokumentation dürfen nicht als Nachweis einer Zulassung oder Konformität verwendet werden.
-- Vor einem realen Einsatz sind Hardware, Funkparameter, Protokollfelder und rechtliche Anforderungen unabhängig zu prüfen.
 
-## Funkarchitektur
+## Arduino IDE – Installation und Upload
 
-Die Firmware richtet zwei nicht verbindbare Advertising-Sets ein, die dieselbe OpenDroneID-Nachricht senden:
+Die beiden Sketches sind für den normalen Arduino-IDE-Workflow vorgesehen. **ESP-IDF oder CMake werden dafür nicht benötigt.**
 
-1. **BLE Legacy 1M** – für möglichst breite Empfangskompatibilität mit Smartphones und üblichen BLE-Scan-Apps.
-2. **BLE Extended Advertising mit Coded PHY** – zusätzlicher Empfangsweg für Geräte, die Extended Advertising und Coded PHY unterstützen.
+Die vollständige Anleitung enthält:
+- benötigte Software und Bibliotheken,
+- ESP32-C3-Boardeinstellungen,
+- Sketch-Ordner vorbereiten,
+- Kompilieren und Upload per USB,
+- Verdrahtung beider Varianten,
+- häufige Compile- und Upload-Probleme.
 
-Die Coded-PHY-Auswahl wird über die NimBLE-API als PHY-Auswahl konfiguriert. Eine gesonderte Auswahl bzw. verlässliche Bestätigung von S=8 ist über diese öffentliche API nicht vorgesehen; die tatsächlich verwendete Codierung muss mit geeigneter Empfangstechnik geprüft werden. Smartphones und Apps unterstützen diesen Empfangsweg nicht durchgehend. Die Reichweite hängt von Antenne, Modul, Einbaulage, Sendeleistung, Empfänger und Umgebung ab; eine Reichweite wird nicht zugesichert.
+**[Zur Schritt-für-Schritt-Anleitung: Arduino IDE und ESP32-C3](docs/arduino-setup.md)**
 
-Die aktuelle Sendeleistung bleibt bei 9 dBm. Eine Erhöhung ist erst nach Prüfung des konkreten ESP32-C3-Moduls, Antennengewinns und der zulässigen abgestrahlten Leistung sinnvoll.
+### Benötigte Komponenten
 
-## Repository-Struktur
+| Komponente | FC/MAVLink | M10 Standalone |
+|---|---:|---:|
+| Arduino IDE 2.x | Ja | Ja |
+| ESP32-Boardpaket von Espressif Systems | Ja | Ja |
+| NimBLE-Arduino 2.x (h2zero) | Ja | Ja |
+| TinyGPSPlus (Mikal Hart) | Nein | Ja |
 
-```
-firmware/
-  fc-mavlink/
-    CMakeLists.txt
-    sdkconfig.defaults
-    main/
-      CMakeLists.txt
-      idf_component.yml
-      main.cpp
-    remoteid_fc_mavlink.ino
-    README.md
-  m10-standalone/
-    CMakeLists.txt
-    sdkconfig.defaults
-    main/
-      CMakeLists.txt
-      idf_component.yml
-      main.cpp
-    remoteid_m10_standalone.ino
-    README.md
-docs/
-  hardware-and-wiring.md
-  protocol-and-limitations.md
-README.md
-```
+Boardauswahl: **ESP32C3 Dev Module**. USB CDC On Boot: **Enabled**.
+
+## Funkübertragung
+
+Die Arduino-Version verwendet **BLE Legacy Advertising auf 1M PHY**. Dieser Weg bietet die breiteste Kompatibilität mit Smartphones und üblichen BLE-Scan-Apps. Extended Advertising und Coded PHY sind in dieser Arduino-Version nicht aktiviert.
+
+Die Reichweite hängt von ESP32-C3-Modul, Antenne, Einbaulage, Sendeleistung, Empfänger und Umgebung ab. Es wird keine bestimmte Reichweite zugesichert.
 
 ## Firmware-Varianten
 
-### FC / MAVLink
-[Sketch, Build und Anschluss](firmware/fc-mavlink/README.md)
+- [FC / Betaflight MAVLink](firmware/fc-mavlink/README.md)
+- [M10 Standalone](firmware/m10-standalone/README.md)
 
-### M10 Standalone
-[Sketch, Build und Anschluss](firmware/m10-standalone/README.md)
+## Weitere Dokumentation
 
-## Build-System und Bibliotheken
-
-Die Projekte werden nicht mehr mit dem Arduino-CLI-Workflow gebaut, sondern mit **ESP-IDF 5.5.2 und Arduino-ESP32 als IDF-Komponente**. Die Arduino-Sketches bleiben weitgehend Arduino-Code.
-
-- Arduino-ESP32-Komponente: 3.3.7
-- BLE: `h2zero/esp-nimble-cpp` 2.6.0; die bisherige Arduino-Bibliothek NimBLE-Arduino wird in diesem Build nicht verwendet.
-- M10-GPS: `cinderblocks/esp_tinygpsplusplus` 1.1.1.
-- ESP-IDF-Komponenten werden über `idf_component.yml` aufgelöst.
-
-Build je Variante aus deren Projektordner (nach Installation/Aktivierung von ESP-IDF 5.5.2):
-
-```sh
-idf.py set-target esp32c3
-idf.py build
-```
-
-Flashen und seriellen Monitor starten:
-
-```sh
-idf.py -p PORT flash monitor
-```
-
-`PORT` durch den tatsächlichen seriellen Port ersetzen. Die GitHub-Actions bauen beide Varianten separat.
+- [Hardware und Anschluss](docs/hardware-and-wiring.md)
+- [Protokollstand und bekannte Grenzen](docs/protocol-and-limitations.md)
 
 ## Betreiber- und Gerätekennungen
 
@@ -101,4 +69,4 @@ Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Ak
 
 ## Build- und Teststatus
 
-Die Build-Konfiguration und die Dual-Advertising-Implementierung sind im Entwicklungszweig vorbereitet. Ein erfolgreicher ESP-IDF-Build, ein Hardwaretest beider Advertising-Sets, ein Empfangstest mit mehreren Smartphones sowie eine unabhängige Prüfung der ausgesendeten OpenDroneID-Nachrichten sind noch nicht als bestanden dokumentiert. Das Projekt bleibt experimentell und nicht zertifiziert.
+Der frühere Arduino-CLI-Workflow hat beide Arduino-Sketches in GitHub Actions erfolgreich kompiliert. Nach der Wiederherstellung des Arduino-Workflows läuft eine erneute CI-Prüfung. Das ist kein Hardwaretest und kein Nachweis für korrekte Funkübertragung, Zertifizierung oder EU-Konformität.
