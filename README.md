@@ -101,4 +101,4 @@ Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Ak
 
 ## Build- und Teststatus
 
-Die Build-Konfiguration und die Dual-Advertising-Implementierung sind im Entwicklungszweig vorbereitet. Ein erfolgreicher ESP-IDF-Build, ein Hardwaretest beider Advertising-Sets, ein Empfangstest mit mehreren Smartphones sowie eine unabhängige Prüfung der ausgesendeten OpenDroneID-Nachrichten sind noch nicht als bestanden dokumentiert. Das Projekt bleibt experimentell und nicht zertifiziert.
+Die Build-Konfiguration und die Dual-Advertising-Implementierung sind im Repository enthalten. Ein erfolgreicher ESP-IDF-Build, ein Hardwaretest beider Advertising-Sets, ein Empfangstest mit mehreren Smartphones sowie eine unabhängige Prüfung der ausgesendeten OpenDroneID-Nachrichten sind noch nicht als bestanden dokumentiert. Das Projekt bleibt experimentell und nicht zertifiziert.
