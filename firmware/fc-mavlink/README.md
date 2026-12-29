@@ -10,7 +10,7 @@ Sketch: `remoteid_fc_mavlink.ino`
 - Für die geodätische Höhe wird das Erweiterungsfeld `alt_ellipsoid` benötigt. Ohne dieses Feld wird keine Location-Nachricht ausgesendet; ein pauschaler Geoid-Offset wird nicht verwendet.
 - Zeitquelle: `GPS_RAW_INT.time_usec`; akzeptiert werden nur plausible Unix-UTC-Werte aus 2020–2099. Zeit seit Boot wird nicht als UTC interpretiert.
 - OpenDroneID Location-Zeit: Zehntelsekunden seit Beginn der UTC-Stunde, einschließlich der Zehntelsekunden aus `time_usec`. System-Zeit: Sekunden seit 2019-01-01 UTC.
-- Location-Nachrichten werden nur mit frischem GNSS-Fix, gültiger geodätischer Höhe sowie gültiger Geschwindigkeit und Kurs ausgesendet.
+- Location-Nachrichten werden erst nach Setzen des Startpunkts und nur mit frischem GNSS-Fix, gültiger geodätischer Höhe sowie gültiger Geschwindigkeit und Kurs ausgesendet.
 
 Konfiguration und Telemetrieausgabe müssen zur verwendeten Betaflight-Version und zum UART passen. Insbesondere muss geprüft werden, ob der konkrete Betaflight-MAVLink-Ausgang das MAVLink-2-Erweiterungsfeld `alt_ellipsoid` tatsächlich liefert.
 
