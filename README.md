@@ -52,7 +52,7 @@ Das Standard-Partitionsschema stellt nur rund 1,25 MiB für die App bereit. Das 
 
 ## WLAN-Konfiguration
 
-Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `Remote ID EU ESP32 FC` (FC-Version) und `Remote ID EU ESP32 M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.4.1** öffnen.
+Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `Remote ID EU ESP32 FC` (FC-Version) und `Remote ID EU ESP32 M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.0.1** öffnen.
 
 ### Vorschau des Webmenüs
 
