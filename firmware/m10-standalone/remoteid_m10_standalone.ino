@@ -34,6 +34,12 @@ TinyGPSCustom geoidGN(gps, "GNGGA", 11);
 TinyGPSCustom geoidGA(gps, "GAGGA", 11);
 TinyGPSCustom geoidGB(gps, "GBGGA", 11);
 TinyGPSCustom geoidGL(gps, "GLGGA", 11);
+// GGA-Fixqualitaet (Feld 6): Koordinaten allein bedeuten noch keinen gueltigen Fix.
+TinyGPSCustom fixQualityGP(gps, "GPGGA", 6);
+TinyGPSCustom fixQualityGN(gps, "GNGGA", 6);
+TinyGPSCustom fixQualityGA(gps, "GAGGA", 6);
+TinyGPSCustom fixQualityGB(gps, "GBGGA", 6);
+TinyGPSCustom fixQualityGL(gps, "GLGGA", 6);
 bool haveHome = false;
 double homeLat = 0.0, homeLon = 0.0;
 double homeAltM = 0.0; // WGS84 ellipsoid height
