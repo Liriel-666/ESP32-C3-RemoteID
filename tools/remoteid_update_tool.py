@@ -15,18 +15,19 @@ from tkinter import messagebox, simpledialog
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-def find_repo_root() -> Path:
-    """Find the checkout root; never silently create keys on C:\\ or another drive root."""
+def find_repo_root() -> Path | None:
+    """Find the firmware checkout if it is available next to or above the tool."""
     script_dir = Path(__file__).resolve().parent
     for candidate in (script_dir, *script_dir.parents):
         if (candidate / "firmware").is_dir() and (candidate / ".gitignore").is_file():
             return candidate
-    raise RuntimeError(
-        "Repository-Wurzel nicht gefunden. Das Werkzeug muss aus dem "
-        "Ordner tools/ innerhalb des ESP32-C3-RemoteID-Repositories gestartet werden."
-    )
+    return None
 
-ROOT = find_repo_root()
+# Key files always live beside the standalone tool, never at the drive root.
+TOOL_DIR = Path(__file__).resolve().parent
+KEY_DIR = TOOL_DIR / "keys"
+# The firmware checkout is only needed for building/signing and updating public headers.
+ROOT = find_repo_root() or TOOL_DIR
 VARIANTS = {
     "FC / MAVLink": ("fc-mavlink", "remoteid_fc_mavlink", "fc_mavlink"),
     "M10 Standalone": ("m10-standalone", "remoteid_m10_standalone", "m10_standalone"),
@@ -34,8 +35,7 @@ VARIANTS = {
 FQBN = "esp32:esp32:esp32c3:PartitionScheme=min_spiffs,CDCOnBoot=cdc"
 
 def key_paths(slug: str):
-    directory = ROOT / "keys"
-    return directory / f"{slug}_private.pem", directory / f"{slug}_public.pem"
+    return KEY_DIR / f"{slug}_private.pem", KEY_DIR / f"{slug}_public.pem"
 
 def public_header(public_pem: bytes) -> str:
     data = public_pem + b"\0"
@@ -46,9 +46,8 @@ def public_header(public_pem: bytes) -> str:
             "\n};\nstatic const size_t OTA_PUBLIC_KEY_LEN = sizeof(OTA_PUBLIC_KEY);\n")
 
 def generate_keys(passphrase: str):
-    key_dir = ROOT / "keys"
-    key_dir.mkdir(parents=True, exist_ok=True)
-    print(f"Schluesselverzeichnis: {key_dir}")
+    KEY_DIR.mkdir(parents=True, exist_ok=True)
+    print(f"Schluesselverzeichnis: {KEY_DIR}")
     for _, (folder, _, slug) in VARIANTS.items():
         private_path, public_path = key_paths(slug)
         if private_path.exists() or public_path.exists():
@@ -64,10 +63,20 @@ def generate_keys(passphrase: str):
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
         private_path.write_bytes(encrypted)
         public_path.write_bytes(public)
-        (ROOT / "firmware" / folder / "ota_public_key.h").write_text(public_header(public), encoding="utf-8")
+        header_path = ROOT / "firmware" / folder / "ota_public_key.h"
+        if header_path.parent.is_dir():
+            header_path.write_text(public_header(public), encoding="utf-8")
+        else:
+            print(f"Hinweis: Firmware-Ordner nicht gefunden; Public-Key-Header spaeter einpflegen: {header_path}")
     print("Zwei getrennte Schluesselpaare erzeugt. Private Schluessel sicher offline sichern.")
 
 def build_and_sign(folder: str, sketch: str, slug: str, version: str, passphrase: str):
+    if not (ROOT / "firmware" / folder).is_dir() or not (ROOT / "firmware" / "common" / "RemoteIDOta.h").is_file():
+        raise FileNotFoundError(
+            "Firmware-Repository nicht gefunden. Zum Bauen und Signieren muss der "
+            "ESP32-C3-RemoteID-Quellordner mit firmware/ neben dem Tool oder in einem "
+            "uebergeordneten Ordner liegen. Die Schluessel bleiben unter " + str(KEY_DIR)
+        )
     private_path, _ = key_paths(slug)
     if not private_path.exists():
         raise FileNotFoundError(f"Privater Schluessel fehlt: {private_path}. Erst Schluessel erzeugen.")
@@ -116,7 +125,7 @@ class App:
         for label in VARIANTS:
             tk.Button(root, text=f"{label} bauen und signieren",
                       command=lambda name=label: self.build(name), width=38).pack(pady=4)
-        tk.Label(root, text="Private Schluessel bleiben lokal in keys/ (nicht committen).").pack(pady=10)
+        tk.Label(root, text=f"Private Schluessel: {KEY_DIR} (nicht weitergeben).").pack(pady=10)
 
     def keys(self):
         password = simpledialog.askstring("Schluessel-Passwort", "Passwort zum Verschluesseln beider privaten Schluessel:", show="*")
