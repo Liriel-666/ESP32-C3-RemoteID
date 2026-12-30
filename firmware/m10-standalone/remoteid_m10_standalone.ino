@@ -16,7 +16,9 @@
 #include <NimBLEDevice.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <DNSServer.h>
 #include <Preferences.h>
+#include <esp_task_wdt.h>
 #include "ota_public_key.h"
 #if defined(UPDATE_SIGN) && REMOTEID_OTA_PUBLIC_KEY_READY
 #include "RemoteIDOta.h"
@@ -33,6 +35,11 @@ const char WIFI_AP_PASSWORD[] = "Remote ID"; // Standardpasswort; kann in den Ei
 const int GPS_RX_PIN = 20;
 const int GPS_TX_PIN = 21;                 // GPIO21 (TX) -> M10 RX, derzeit ungenutzt
 const long GPS_BAUD = 9600;                // M10 UART-Standard; ggf. an GPS-Konfiguration anpassen
+const int STATUS_LED_PIN = 4;              // Optional: externe LED (GPIO4 -> Vorwiderstand ~470R -> LED -> GND).
+                                            // Das SuperMini-Board hat keine eigene LED; ohne angeschlossene
+                                            // LED bleibt der Pin einfach unbeschaltet und ungenutzt.
+const uint32_t WDT_TIMEOUT_MS = 15000;     // Watchdog: Neustart, falls die Hauptschleife haengenbleibt.
+const uint32_t HOME_WARN_MS = 60000;       // Nach dieser Zeit ohne Home-Punkt einmalig warnen.
 
 // ---- GPS / Home ----
 TinyGPSPlus gps;
@@ -60,6 +67,7 @@ int lastAdvertisedType = -1;
 
  // ---- WLAN-Konfiguration (nur waehrend des Konfigurationsfensters) ----
 WebServer configServer(80);
+DNSServer configDns; // Captive Portal: lenkt alle DNS-Anfragen auf 192.168.0.1
 Preferences configPrefs;
 #if defined(UPDATE_SIGN) && REMOTEID_OTA_PUBLIC_KEY_READY
 RemoteIDOta otaUpdater(configServer, OTA_PUBLIC_KEY, OTA_PUBLIC_KEY_LEN);
@@ -162,6 +170,7 @@ void handleConfigSave() {
 
 void stopConfigPortal() {
   if (!configPortalActive) return;
+  configDns.stop();
   configServer.stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
@@ -200,11 +209,13 @@ void startConfigPortal() {
   }
   configServer.on("/", HTTP_GET, handleConfigRoot);
   configServer.on("/save", HTTP_POST, handleConfigSave);
+  configServer.onNotFound(handleConfigRoot); // Captive-Portal-Erkennung von Handy/PC auf die Startseite leiten
 #if defined(UPDATE_SIGN) && REMOTEID_OTA_PUBLIC_KEY_READY
   otaReady = otaUpdater.begin();
   if (!otaReady) Serial.println("OTA-Signaturpruefung konnte nicht initialisiert werden.");
 #endif
   configServer.begin();
+  configDns.start(53, "*", apIP); // Alle DNS-Anfragen auf den Hotspot umleiten (Captive Portal)
   configPortalActive = true;
   Serial.printf("Konfigurations-WLAN: %s | http://192.168.0.1 | Passwort: im Sketch festgelegt\n",
                 CONFIG_AP_SSID);
@@ -212,6 +223,7 @@ void startConfigPortal() {
 
 void serviceConfigPortal() {
   if (!configPortalActive) return;
+  configDns.processNextRequest();
   configServer.handleClient();
   uint8_t clients = WiFi.softAPgetStationNum();
   if (clients > 0) {
@@ -335,6 +347,35 @@ void stopStaleLocationAdvertisement() {
   }
 }
 
+// Optionale Status-LED an STATUS_LED_PIN (siehe Hinweis oben). Ohne angeschlossene
+// LED hat dieser Pin keine sichtbare Wirkung und stoert nichts.
+// Muster: Konfig-WLAN aktiv = sehr schnelles Blinken, sendet gueltige Position = Dauerlicht,
+// Home gesetzt aber Fix gerade verloren = mittleres Blinken, GPS-Fix ohne Home = langsameres
+// Blinken, noch kein Fix = sehr langsames Blinken.
+void updateStatusLed() {
+  static uint32_t lastToggle = 0;
+  static bool ledOn = false;
+  uint32_t now = millis();
+  uint32_t period;
+  bool solidOn = false;
+
+  if (configPortalActive) period = 120;
+  else if (locationUsable()) solidOn = true;
+  else if (haveHome) period = 300;
+  else if (gpsUsable()) period = 600;
+  else period = 1500;
+
+  if (solidOn) {
+    if (!ledOn) { ledOn = true; digitalWrite(STATUS_LED_PIN, HIGH); }
+    return;
+  }
+  if (now - lastToggle >= period) {
+    lastToggle = now;
+    ledOn = !ledOn;
+    digitalWrite(STATUS_LED_PIN, ledOn ? HIGH : LOW);
+  }
+}
+
 void basicId(uint8_t *m) {
   m[0] = 0x02; // Basic ID, Protokollversion 2
   m[1] = 0x12; // ID-Typ Seriennummer, UA-Typ Multirotor
@@ -449,6 +490,15 @@ void setup() {
   Serial1.setRxBufferSize(1024);
   Serial1.begin(GPS_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
 
+  pinMode(STATUS_LED_PIN, OUTPUT);
+  digitalWrite(STATUS_LED_PIN, LOW);
+
+  // Watchdog: ueberwacht nur die Hauptschleife (idle_core_mask=0), nicht den
+  // Idle-Task, damit WLAN/BLE-Hintergrundarbeit keinen falschen Alarm ausloest.
+  esp_task_wdt_config_t wdtConfig = { .timeout_ms = WDT_TIMEOUT_MS, .idle_core_mask = 0, .trigger_panic = true };
+  esp_task_wdt_reconfigure(&wdtConfig);
+  esp_task_wdt_add(NULL);
+
   NimBLEDevice::init("");
   bool powerSet = NimBLEDevice::setPower(9);
   Serial.printf("BLE TX power: requested=9 dBm set=%s actual=%d dBm\n",
@@ -467,12 +517,14 @@ void setup() {
 }
 
 void loop() {
+  esp_task_wdt_reset();
   serviceConfigPortal();
   while (Serial1.available()) {
     char c = (char)Serial1.read();
     gps.encode(c);
   }
   stopStaleLocationAdvertisement();
+  updateStatusLed();
 
   // Home einmalig beim ersten brauchbaren GPS-Fix setzen.
   if (!haveHome && gpsUsable() && gps.satellites.age() < 3000 && gps.satellites.value() >= 8) {
@@ -484,6 +536,13 @@ void loop() {
 
     Serial.printf("Home gesetzt: %.7f, %.7f, Hoehe %.1f m\n",
                   homeLat, homeLon, homeAltM);
+  }
+
+  static bool homeWarned = false;
+  if (!haveHome && !homeWarned && millis() >= HOME_WARN_MS) {
+    homeWarned = true;
+    Serial.println("WARNUNG: Nach 60 s noch kein Home-Punkt gesetzt. "
+                    "GPS-Antenne/Sichtfeld und Verkabelung pruefen.");
   }
 
   static uint32_t lastTx = 0;
