@@ -46,4 +46,10 @@ Diese Arduino-Version verwendet BLE Legacy Advertising auf 1M PHY. Extended Adve
 
 Betreiber-ID und interne Gerätekennung bleiben absichtlich leer. Deshalb werden Basic ID und Operator ID nicht als gültige Kennungsnachrichten ausgesendet.
 
+Der OpenDroneID-Status in der Location-Nachricht bleibt fest auf `undeclared`: Ohne Flight Controller gibt es keine verlässliche Armed-/Flugphasen-Quelle.
+
+## Status-LED und Watchdog
+
+Optionale externe Status-LED und Software-Watchdog: siehe [Hardware und Anschluss](../../docs/hardware-and-wiring.md).
+
 Der Sketch bleibt ein experimenteller Prototyp. Kompilieren und Hochladen sind keine Hardware-, Funk- oder Konformitätsprüfung.

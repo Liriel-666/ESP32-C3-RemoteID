@@ -42,4 +42,18 @@ Diese Arduino-Version verwendet BLE Legacy Advertising auf 1M PHY. Extended Adve
 
 Betreiber-ID und interne Gerätekennung bleiben absichtlich leer. Basic ID und Operator ID werden deshalb unterdrückt. Location und System können bei gültigem GPS-Fix und gesetztem Home weiterhin ausgesendet werden.
 
+## OpenDroneID-Status (Boden/Luft)
+
+Der Sketch wertet zusätzlich die MAVLink-**HEARTBEAT**-Nachricht aus (Bit `MAV_MODE_FLAG_SAFETY_ARMED` in `base_mode`). Daraus ergibt sich der OpenDroneID-Statuswert in der Location-Nachricht:
+
+- Kein aktuelles HEARTBEAT (älter als 3 s oder noch keins empfangen): `undeclared`
+- HEARTBEAT aktuell, aber disarmed: `ground`
+- HEARTBEAT aktuell und armed: `airborne`, sofern Höhe über Home oder Geschwindigkeit über 3 ausfällt, sonst `ground`
+
+Das ist eine grobe Näherung aus Armed-Status, Höhe und Geschwindigkeit, kein Ersatz für eine echte Flugphasenerkennung des Flight Controllers.
+
+## Status-LED und Watchdog
+
+Optionale externe Status-LED und Software-Watchdog: siehe [Hardware und Anschluss](../../docs/hardware-and-wiring.md).
+
 Der Sketch bleibt ein experimenteller Prototyp. Kompilieren und Hochladen sind keine Hardware-, Funk- oder Konformitätsprüfung.

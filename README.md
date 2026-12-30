@@ -42,8 +42,11 @@ flowchart LR
 | Arduino-IDE-Sketch | Vorhanden | Vorhanden |
 | GPS-Datenquelle | MAVLink 2 / `GPS_RAW_INT` | u-blox M10 / NMEA |
 | BLE Legacy Advertising | Implementiert | Implementiert |
-| Konfigurations-Hotspot | Implementiert | Implementiert |
+| Konfigurations-Hotspot | Implementiert, mit Captive Portal | Implementiert, mit Captive Portal |
 | Kennungen | Absichtlich leer | Absichtlich leer |
+| OpenDroneID-Status | Aus MAVLink-HEARTBEAT (Armed) abgeleitet | Fest „undeclared“ (keine Armed-Quelle) |
+| Status-LED | Optional, GPIO4 | Optional, GPIO4 |
+| Software-Watchdog | Implementiert | Implementiert |
 | OTA-Update | Vorbereitet, derzeit deaktiviert | Vorbereitet, derzeit deaktiviert |
 | Hardware-/Flugtest | Noch separat zu prüfen | Noch separat zu prüfen |
 
@@ -101,6 +104,12 @@ Die Vorschau zeigt die gemeinsame Grundansicht mit beiden ID-Feldern und dem Sch
 
 Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfiguration laufen WLAN-AP und BLE zeitgleich; BLE-Verhalten und Empfang können dadurch beeinflusst werden. Nach Abschalten des Hotspots bleibt WLAN aus.
 
+Beim Verbinden mit dem Hotspot öffnet sich die Konfigurationsseite auf vielen Geräten automatisch (Captive Portal, per DNS-Umleitung auf 192.168.0.1). Falls nicht, http://192.168.0.1 manuell im Browser öffnen.
+
+## Status-LED und Watchdog
+
+Beide Firmwarevarianten unterstützen eine optionale externe Status-LED (Blinkmuster für Konfig-WLAN, GPS-Fix und aktives Senden) sowie einen Software-Watchdog, der die Hauptschleife überwacht und bei einem Hänger automatisch neu startet. Details und Verdrahtung: [Hardware und Anschluss](docs/hardware-and-wiring.md).
+
 ## Funkübertragung
 
 Die Arduino-Version verwendet **BLE Legacy Advertising auf 1M PHY**. Dieser Weg bietet die breiteste Kompatibilität mit Smartphones und üblichen BLE-Scan-Apps. Extended Advertising und Coded PHY sind in dieser Arduino-Version nicht aktiviert.
@@ -140,6 +149,6 @@ Details und Voraussetzungen: [Signierte OTA-Updates in der Arduino-Anleitung](do
 
 ## Build- und Teststatus
 
-Die GitHub-Actions-Läufe [#87](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587543726), [#88](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52587752166) und [#90](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52589841423) wurden erfolgreich abgeschlossen. Diese Läufe bestätigen den damaligen Stand; spätere Änderungen müssen separat geprüft werden. In beiden Läufen waren die Arduino-Kompilierungen für **FC/MAVLink** und **M10 Standalone** sowie die Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests erfolgreich.
+Der GitHub-Actions-Lauf [#52685032279](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52685032279) (nach Merge von PR #5: Status-LED, Captive Portal, Watchdog, HEARTBEAT-Status) wurde erfolgreich abgeschlossen. Dieser Lauf bestätigt den damaligen Stand; spätere Änderungen müssen separat geprüft werden. Die Arduino-Kompilierungen für **FC/MAVLink** und **M10 Standalone** sowie die Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests waren erfolgreich.
 
 Ein erfolgreicher Compile ist **kein Hardwaretest** und kein Nachweis für korrekte GPS-Daten im Einbauzustand, tatsächliche Funkübertragung, Reichweite, Zertifizierung oder EU-Konformität.
