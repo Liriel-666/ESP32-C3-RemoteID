@@ -15,7 +15,18 @@ from tkinter import messagebox, simpledialog
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-ROOT = Path(__file__).resolve().parents[1]
+def find_repo_root() -> Path:
+    """Find the checkout root; never silently create keys on C:\\ or another drive root."""
+    script_dir = Path(__file__).resolve().parent
+    for candidate in (script_dir, *script_dir.parents):
+        if (candidate / "firmware").is_dir() and (candidate / ".gitignore").is_file():
+            return candidate
+    raise RuntimeError(
+        "Repository-Wurzel nicht gefunden. Das Werkzeug muss aus dem "
+        "Ordner tools/ innerhalb des ESP32-C3-RemoteID-Repositories gestartet werden."
+    )
+
+ROOT = find_repo_root()
 VARIANTS = {
     "FC / MAVLink": ("fc-mavlink", "remoteid_fc_mavlink", "fc_mavlink"),
     "M10 Standalone": ("m10-standalone", "remoteid_m10_standalone", "m10_standalone"),
@@ -35,11 +46,16 @@ def public_header(public_pem: bytes) -> str:
             "\n};\nstatic const size_t OTA_PUBLIC_KEY_LEN = sizeof(OTA_PUBLIC_KEY);\n")
 
 def generate_keys(passphrase: str):
-    (ROOT / "keys").mkdir(exist_ok=True)
+    key_dir = ROOT / "keys"
+    key_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Schluesselverzeichnis: {key_dir}")
     for _, (folder, _, slug) in VARIANTS.items():
         private_path, public_path = key_paths(slug)
-        if private_path.exists():
-            raise RuntimeError(f"Schluessel existiert bereits: {private_path}")
+        if private_path.exists() or public_path.exists():
+            raise RuntimeError(
+                f"Schluesseldatei existiert bereits: {private_path} oder {public_path}. "
+                "Vorhandene Schluessel werden aus Sicherheitsgruenden nicht ueberschrieben."
+            )
         private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         encrypted = private.private_bytes(
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
