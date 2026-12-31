@@ -47,7 +47,7 @@ flowchart LR
 | OpenDroneID-Status | Aus MAVLink-HEARTBEAT (Armed) abgeleitet | Fest „undeclared“ (keine Armed-Quelle) |
 | Status-LED | Optional, GPIO4 | Optional, GPIO4 |
 | Software-Watchdog | Implementiert | Implementiert |
-| OTA-Update | Vorbereitet, derzeit deaktiviert | Vorbereitet, derzeit deaktiviert |
+| OTA-Update | Signierter Build mit eingebettetem Prüfschlüssel vorbereitet; Hardwaretest offen | Signierter Build mit eingebettetem Prüfschlüssel vorbereitet; Hardwaretest offen |
 | Hardware-/Flugtest | Noch separat zu prüfen | Noch separat zu prüfen |
 
 Die Tabelle beschreibt den Softwarestand, keine Freigabe für den Flugbetrieb und keinen Konformitätsnachweis. Ein erfolgreicher CI-Build ersetzt keinen Test mit der tatsächlichen Hardware.
@@ -141,14 +141,16 @@ Es werden keine zusätzlichen herstellerspezifischen BLE-Daten wie Flugmodus, Ak
 
 ## Signierte Firmware-Updates
 
-Für spätere Verteilung ist ein lokaler Build- und Signierweg vorbereitet. Die beiden Firmwarevarianten besitzen getrennte öffentliche Prüfschlüssel und getrennte Update-Endpunkte im Konfigurationsmenü. Die private Signatur bleibt auf dem Rechner des Betreibers; signierte App-Dateien können anschließend manuell als Assets eines öffentlichen GitHub Releases bereitgestellt werden.
+Für beide Varianten sind inzwischen getrennte echte RSA-2048-Public-Keys in `firmware/fc-mavlink/ota_public_key.h` und `firmware/m10-standalone/ota_public_key.h` eingebettet. Die passenden privaten Schlüssel bleiben ausschließlich lokal. Der Update-Endpunkt wird nur in einem signierten Firmware-Build aktiviert, der mit `UPDATE_SIGN` und `REMOTEID_OTA_PUBLIC_KEY_READY=1` kompiliert wird.
 
-**Derzeit sind die Schlüssel noch Platzhalter und OTA bleibt deaktiviert.** Zuerst muss das lokale Werkzeug `tools/remoteid_update_tool.py` echte, getrennte RSA-2048-Schlüssel erzeugen und die öffentlichen Schlüssel in die Firmware-Header schreiben. Private Schlüssel niemals committen oder als Release hochladen. Secure Boot ist nicht aktiviert; USB-Upload über Arduino IDE bleibt möglich.
+**Wichtig zur Unterscheidung:** Ein normaler Build direkt aus der Arduino IDE setzt diese Build-Flags nicht; darin bleibt der OTA-Endpunkt deaktiviert. Das lokale Werkzeug `tools/remoteid_update_tool.py` baut und signiert die jeweilige App mit dem passenden privaten Schlüssel. Im signierten Build ist der Update-Endpunkt über das Konfigurations-WLAN unter `http://192.168.0.1/update` erreichbar. Ungültige oder unvollständige Signaturen sollen abgewiesen werden.
 
-Details und Voraussetzungen: [Signierte OTA-Updates in der Arduino-Anleitung](docs/arduino-setup.md#7-signierte-ota-updates-vorbereitung).
+Private Schlüssel niemals committen, in Dropbox öffentlich teilen oder als Release hochladen. Signierte Firmware-Dateien können nach Prüfung manuell als Assets eines öffentlichen GitHub Releases bereitgestellt werden. Secure Boot bleibt deaktiviert. Der praktische OTA-Ablauf, die Schlüsselzuordnung und das Verhalten bei falscher Signatur sind noch nicht mit ESP32-Hardware getestet; es gibt daher noch keine freigegebene OTA-Release-Datei.
+
+Details und Voraussetzungen: [Signierte OTA-Updates in der Arduino-Anleitung](docs/arduino-setup.md#8-signierte-ota-updates).
 
 ## Build- und Teststatus
 
-Der GitHub-Actions-Lauf [#52685032279](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52685032279) (nach Merge von PR #5: Status-LED, Captive Portal, Watchdog, HEARTBEAT-Status) wurde erfolgreich abgeschlossen. Dieser Lauf bestätigt den damaligen Stand; spätere Änderungen müssen separat geprüft werden. Die Arduino-Kompilierungen für **FC/MAVLink** und **M10 Standalone** sowie die Python-Syntaxprüfung und OpenDroneID-Decoder-Unit-Tests waren erfolgreich.
+GitHub-Actions-Lauf [#117](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52848208026) wurde erfolgreich abgeschlossen. Beide Firmwarevarianten wurden mit den OTA-Build-Flags und den jeweiligen eingebetteten Public-Key-Headern kompiliert. Auch die Python-Syntaxprüfung und die OpenDroneID-Decoder-Tests waren erfolgreich.
 
-Ein erfolgreicher Compile ist **kein Hardwaretest** und kein Nachweis für korrekte GPS-Daten im Einbauzustand, tatsächliche Funkübertragung, Reichweite, Zertifizierung oder EU-Konformität.
+Der CI-Build bestätigt die Kompilierbarkeit des signierten Firmwarepfads, aber **nicht** die kryptografische Zuordnung zu den lokal verwahrten Private Keys, die Installation auf echter Hardware oder einen erfolgreichen OTA-Transfer. Ein Hardwaretest steht noch aus. Ein erfolgreicher Compile ist außerdem kein Nachweis für korrekte GPS-Daten im Einbauzustand, tatsächliche Funkübertragung, Reichweite, Zertifizierung oder EU-Konformität.

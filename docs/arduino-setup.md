@@ -116,27 +116,57 @@ Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfigu
 - Beim M10-Sketch müssen Position, Höhe, eine gültige GGA-Fixqualität, Satellitenzahl und Geoidseparation aktuell und gültig sein. Leere oder nicht numerische Geoidwerte werden verworfen. Geschwindigkeit und Kurs sind optional; wenn sie fehlen oder veraltet sind, werden sie als unbekannt codiert. Datum/Zeit ist ebenfalls optional: Ohne gültige UTC-Zeit wird der Zeitstempel als unbekannt übertragen.
 - Ein erfolgreiches Hochladen bedeutet nur, dass die Firmware auf dem ESP32 gespeichert wurde. Es bestätigt weder die korrekte Funkübertragung noch eine Zertifizierung oder rechtliche Konformität.
 
-## 8. Signierte OTA-Updates (Vorbereitung)
+## 8. Signierte OTA-Updates
 
-Die Firmware enthält einen vorbereiteten Update-Endpunkt auf Basis der Signaturprüfung des Arduino-ESP32-Update-Systems. Die Prüfung verwendet RSA-PSS mit SHA-256. Die Firmware-App wird mit einer festen 512-Byte-Signaturzone ausgeliefert; der lokale Build-Assistent erzeugt dieses Format. FC/MAVLink und M10 verwenden getrennte Schlüssel. Ein Image der jeweils anderen Variante wird dadurch nicht akzeptiert.
+Die Firmware enthält einen signierten Updatepfad auf Basis der Signaturprüfung des Arduino-ESP32-Update-Systems. Verwendet wird RSA-PSS mit SHA-256. An die App-Binärdatei wird eine feste 512-Byte-Signaturzone angehängt. FC/MAVLink und M10 Standalone besitzen **unterschiedliche öffentliche Prüfschlüssel**; ein mit dem jeweils anderen privaten Schlüssel signiertes Image darf nicht akzeptiert werden.
 
-**Wichtig: Der öffentliche Schlüssel ist im Repository zunächst nur ein gesperrter Platzhalter.** OTA ist in normalen Arduino-IDE-Builds deaktiviert. Es wird erst im signierten Build aktiviert, nachdem ein echter öffentlicher Schlüssel erzeugt und in die jeweilige Firmware eingebettet wurde. Noch keine privaten Schlüssel erzeugen oder in GitHub hochladen.
+### Schlüsselstatus
+
+Die echten öffentlichen Schlüssel sind bereits in die Firmware-Header eingebettet:
+- FC/MAVLink: `firmware/fc-mavlink/ota_public_key.h`
+- M10 Standalone: `firmware/m10-standalone/ota_public_key.h`
+
+Die dazugehörigen privaten Schlüssel bleiben lokal auf dem Rechner und dürfen niemals in GitHub, Dropbox-Freigaben oder Releases hochgeladen werden. Die Schlüsselpaare wurden mit dem lokalen Werkzeug erzeugt; **keine neuen Schlüssel erzeugen und vorhandene Schlüssel nicht überschreiben**. Sichere die beiden privaten PEM-Dateien und ihre Passphrase getrennt und zuverlässig.
+
+### Wann ist OTA aktiv?
+
+Der OTA-Endpunkt wird nur eingebaut, wenn der Sketch mit beiden Build-Flags kompiliert wird:
+- `-DUPDATE_SIGN`
+- `-DREMOTEID_OTA_PUBLIC_KEY_READY=1`
+
+Ein normaler Kompiliervorgang direkt in der Arduino IDE setzt diese Flags nicht. In einem solchen normalen Arduino-IDE-Build bleibt OTA deaktiviert; USB-Upload bleibt davon unberührt. Das lokale Update-Werkzeug setzt die Flags beim signierten Build automatisch.
+
+Der GitHub-Actions-Lauf [#117](https://github.com/Liriel-666/ESP32-C3-RemoteID/actions/runs/52848208026) hat beide Varianten mit den jeweiligen Public-Key-Headern und diesen Flags erfolgreich kompiliert. Das ist ein erfolgreicher Compile-Test, aber noch kein Hardwaretest und keine Bestätigung, dass ein signiertes Image bereits auf einem ESP32 installiert oder per OTA übertragen wurde.
 
 ### Lokales Update-Werkzeug
 
 Voraussetzungen auf dem PC:
 - Python 3.10 oder neuer
-- Arduino CLI sowie ESP32-Boardpaket von Espressif
+- Arduino CLI sowie das ESP32-Boardpaket von Espressif
 - NimBLE-Arduino 2.x; zusätzlich TinyGPSPlus für M10
 - Python-Paket: `python -m pip install cryptography`
 
-Start: `python tools/remoteid_update_tool.py`
+Das vollständige Repository muss lokal vorhanden sein. Das Werkzeug muss im Repository unter `tools/remoteid_update_tool.py` liegen, damit es den übergeordneten Firmware-Ordner findet. Die privaten PEM-Dateien gehören in den Ordner `tools/keys/` neben dem Werkzeug. Bereits erzeugte Schlüssel dorthin kopieren; nicht erneut erzeugen. Der Schlüsselordner ist von Git ausgeschlossen.
 
-Das Werkzeug ist für den lokalen PC vorgesehen. Es kann später getrennt je Variante RSA-2048-Schlüsselpaare erzeugen, die Sketches mit `UPDATE_SIGN` bauen und die App-Binärdatei mit RSA-PSS/SHA-256 signieren. Die privaten Schlüssel liegen ausschließlich im lokalen Ordner `keys/` (von Git ausgeschlossen); nur die daraus erzeugten öffentlichen Schlüssel-Header gehören in die Firmware. Die signierten `.bin`-Dateien werden im lokalen Ordner `release/` abgelegt und können anschließend manuell als GitHub-Release-Dateien veröffentlicht werden.
+Start im Repository-Hauptordner:
+```bash
+python tools/remoteid_update_tool.py
+```
 
-Der ESP32 nimmt signierte Firmware über das Konfigurations-WLAN unter `/update` entgegen. `Update.end()` führt die Signaturprüfung durch, bevor die neue App-Partition aktiviert wird. Ein ungültiges oder unvollständiges Image wird abgelehnt. Secure Boot bleibt deaktiviert; USB-Flashen per Arduino IDE bleibt der normale Entwicklungsweg.
+Im Fenster:
+1. Die Release-Version eintragen (z. B. `0.1.0`).
+2. Für FC/MAVLink **FC / MAVLink bauen und signieren** wählen und die Passphrase des FC-Private-Keys eingeben.
+3. Für M10 Standalone **M10 Standalone bauen und signieren** wählen und die Passphrase des M10-Private-Keys eingeben.
 
-**Grenzen der aktuellen Vorbereitung:** Bis echte Schlüssel erzeugt und eingesetzt sind, funktioniert kein OTA-Update. Die Signatur schützt die Firmwaredatei gegen unautorisierte Änderungen, ersetzt aber weder Secure Boot noch eine Konformitätsbewertung. Ein Anti-Downgrade-Schutz und ein automatischer GitHub-Release-Upload sind nicht Bestandteil dieser ersten Stufe.
+Das Werkzeug kompiliert die passende Variante mit aktivierter Signaturprüfung, signiert die App mit dem zugehörigen RSA-2048-Private-Key und legt das Image lokal unter `release/<variante>/<version>/` ab. Die beiden Schlüssel dürfen nicht vertauscht werden. Das Werkzeug lädt keine Dateien automatisch zu GitHub hoch.
+
+### OTA-Upload am Gerät
+
+Bei einem signierten Build wird im Konfigurationsmenü ein Link **Signiertes Firmware-Update** eingeblendet. Nach Verbindung mit dem Konfigurations-Hotspot ist die Uploadseite unter `http://192.168.0.1/update` erreichbar. Dort die zur installierten Variante passende signierte `.bin`-Datei auswählen. Das Gerät prüft die Signatur vor der Aktivierung der neuen App-Partition; ein ungültiges oder unvollständiges Image wird abgelehnt.
+
+**Noch nicht praktisch verifiziert:** Der erste Flash einer Firmware mit aktiviertem OTA-Prüfpfad muss per USB erfolgen. Der konkrete USB-Installationsablauf für das signierte Image sowie der OTA-Transfer und der Negativtest mit einem falschen Schlüssel werden erst mit den ESP32-Modulen geprüft. Bis dahin keine signierten Images als getestete Releases verteilen.
+
+Secure Boot bleibt deaktiviert. Es gibt derzeit keinen Anti-Downgrade-Schutz und keinen automatischen GitHub-Release-Upload. Die Signaturprüfung ersetzt weder Secure Boot noch eine Konformitätsbewertung.
 
 ## 9. Häufige Probleme und erste Prüfungen
 
