@@ -15,6 +15,7 @@
 
 #include <NimBLEDevice.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <Preferences.h>
@@ -168,6 +169,94 @@ void handleConfigSave() {
                     "<h2>Gespeichert</h2><p>Die Einstellungen wurden dauerhaft gespeichert. Ein neues WLAN-Passwort gilt beim naechsten Start des Hotspots.</p><a href='/'>Zurueck</a>");
 }
 
+
+// ---- WLAN Remote ID: ASTM F3411 Wi-Fi Beacon ----
+// Der SoftAP-Beacon traegt ein standardisiertes OpenDroneID Message Pack.
+// Es gibt im Sendebetrieb keine Konfigurationsseite und keinen Internetzugang.
+bool wifiRemoteIdActive = false;
+uint8_t wifiBeaconCounter = 0;
+uint32_t lastWifiBeaconMs = 0;
+uint32_t lastWifiErrorLogMs = 0;
+
+bool startWifiRemoteId() {
+  if (wifiRemoteIdActive) return true;
+  WiFi.mode(WIFI_AP);
+  if (!WiFi.softAP("RID-REMOTEID-00000000", nullptr, 6, false, 1)) {
+    Serial.println("WLAN-Remote-ID-Beacon konnte nicht gestartet werden.");
+    WiFi.mode(WIFI_OFF);
+    return false;
+  }
+  // ASTM/OpenDroneID Wi-Fi Beacon reference interval: 100 TU (102.4 ms).
+  // ESP-IDF expresses beacon_interval in TU, not milliseconds.
+  wifi_config_t apConfig = {};
+  esp_err_t cfgErr = esp_wifi_get_config(WIFI_IF_AP, &apConfig);
+  if (cfgErr == ESP_OK) {
+    apConfig.ap.beacon_interval = 100;
+    cfgErr = esp_wifi_set_config(WIFI_IF_AP, &apConfig);
+  }
+  if (cfgErr != ESP_OK) {
+    Serial.printf("WLAN-Beaconintervall konnte nicht explizit gesetzt werden: %s\n", esp_err_to_name(cfgErr));
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_OFF);
+    return false;
+  }
+  wifiRemoteIdActive = true;
+  lastWifiBeaconMs = millis() - 1000UL; // ersten Message Pack sofort bereitstellen
+  Serial.println("WLAN-Remote-ID aktiv (OpenDroneID Beacon, 2.4 GHz Kanal 6, 100 TU).");
+  return true;
+}
+
+void stopWifiRemoteId() {
+  if (!wifiRemoteIdActive) return;
+  esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, nullptr);
+  wifiRemoteIdActive = false;
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_OFF);
+}
+
+void serviceWifiRemoteId() {
+  // Location-Daten mindestens einmal pro Sekunde aktualisieren. Der AP-Treiber
+  // wiederholt den zuletzt gesetzten Vendor-IE in jedem 100-TU-Beacon (~102.4 ms).
+  if (!wifiRemoteIdActive || (uint32_t)(millis() - lastWifiBeaconMs) < 1000UL) return;
+  lastWifiBeaconMs = millis();
+
+  uint8_t messages[4][25] = {};
+  uint8_t count = 0;
+  if (configuredRemoteId[0] != 0) basicId(messages[count++]);
+  if (locationUsable()) location(messages[count++]);
+  if (haveHome && systemMessageEnabled) systemMsg(messages[count++]);
+  if (configuredOperatorId[0] != 0) operatorId(messages[count++]);
+  if (count == 0) {
+    esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, nullptr);
+    return;
+  }
+
+  // Vendor-Specific IE: DD | len | FA:0B:BC | 0D | counter | F2 | 19 | count | ODID messages.
+  uint8_t ie[2 + 8 + 4 * 25] = {};
+  const uint8_t ieLen = (uint8_t)(8 + count * 25);
+  size_t p = 0;
+  ie[p++] = 0xDD;
+  ie[p++] = ieLen;
+  ie[p++] = 0xFA; ie[p++] = 0x0B; ie[p++] = 0xBC; // ASD-STAN OUI
+  ie[p++] = 0x0D; // Direct Remote ID
+  ie[p++] = wifiBeaconCounter++;
+  ie[p++] = 0xF2; // Message Pack header, version 2
+  ie[p++] = 0x19; // ODID message size: 25 bytes
+  ie[p++] = count;
+  for (uint8_t i = 0; i < count; ++i) {
+    memcpy(ie + p, messages[i], 25);
+    p += 25;
+  }
+
+  // Die Vendor-IE-API verlangt vor dem Ersetzen das Entfernen des alten Elements.
+  esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, nullptr);
+  esp_err_t err = esp_wifi_set_vendor_ie(true, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, ie);
+  if (err != ESP_OK && (uint32_t)(millis() - lastWifiErrorLogMs) >= 5000UL) {
+    lastWifiErrorLogMs = millis();
+    Serial.printf("WLAN-Remote-ID Vendor-IE fehlgeschlagen: %s\n", esp_err_to_name(err));
+  }
+}
+
 void stopConfigPortal() {
   if (!configPortalActive) return;
   configDns.stop();
@@ -176,6 +265,7 @@ void stopConfigPortal() {
   WiFi.mode(WIFI_OFF);
   configPortalActive = false;
   Serial.println("Konfigurations-WLAN beendet.");
+  startWifiRemoteId();
 }
 
 void startConfigPortal() {
@@ -200,11 +290,13 @@ void startConfigPortal() {
   if (!WiFi.softAPConfig(apIP, gateway, subnet)) {
     Serial.println("IP-Konfiguration des Hotspots fehlgeschlagen.");
     WiFi.mode(WIFI_OFF);
+    startWifiRemoteId();
     return;
   }
   if (!WiFi.softAP(CONFIG_AP_SSID, configuredApPassword)) {
     Serial.println("Konfigurations-WLAN konnte nicht gestartet werden.");
     WiFi.mode(WIFI_OFF);
+    startWifiRemoteId();
     return;
   }
   configServer.on("/", HTTP_GET, handleConfigRoot);
@@ -519,6 +611,7 @@ void setup() {
 void loop() {
   esp_task_wdt_reset();
   serviceConfigPortal();
+  serviceWifiRemoteId();
   while (Serial1.available()) {
     char c = (char)Serial1.read();
     gps.encode(c);

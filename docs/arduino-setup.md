@@ -105,13 +105,17 @@ Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspo
 - FC- und M10-Gerät speichern ihre Passwörter unabhängig voneinander.
 - Ohne verbundenes WLAN-Gerät schaltet sich der Hotspot nach drei Minuten ab.
 - Sobald mindestens ein Gerät verbunden ist, bleibt der Hotspot aktiv. Wird das letzte Gerät getrennt, wird der Hotspot sofort abgeschaltet.
+- Bei beiden Übergängen startet automatisch die WLAN-Remote-ID-Aussendung als Wi-Fi Beacon; Bluetooth LE läuft durchgehend weiter.
 
-Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfiguration laufen WLAN-AP und BLE zeitgleich; BLE-Verhalten und Empfang können dadurch beeinflusst werden. Nach Abschalten des Hotspots bleibt WLAN aus.
+Nach Ende des Konfigurationsfensters wird der Hotspot abgeschaltet und WLAN wechselt in den Remote-ID-Sendebetrieb. Es wird kein Router und kein Internet benötigt. Der ESP32-C3 sendet standardisierte 802.11-Beacon-Frames mit einem OpenDroneID Message Pack (ASD-STAN OUI `FA:0B:BC`, Typ `0x0D`, Pack-Kopf `0xF2`). Die Beacons enthalten die jeweils verfügbaren 25-Byte-Nachrichten (Basic ID, Location, System, Operator ID) aus denselben Datenfunktionen wie BLE. Leere IDs bzw. ungültige GPS-Daten werden nach denselben Regeln ausgelassen.
+
+Die aktuelle Implementierung sendet auf 2,4 GHz, WLAN-Kanal 6, mit 100 TU Beacon-Intervall (102,4 ms); der Message-Pack-Inhalt wird mindestens einmal pro Sekunde aktualisiert. WLAN und BLE teilen sich die Funkhardware des ESP32-C3 und werden zeitlich koordiniert. Auswirkungen auf BLE-Intervalle, Paketverluste, Stromverbrauch und tatsächliche Empfangsreichweite müssen noch mit Hardware und einem unabhängigen Wi-Fi-Remote-ID-Empfänger geprüft werden.
 
 ## 7. Wichtige Hinweise zum Betrieb
 
-- Beide Sketches verwenden **BLE Legacy Advertising auf 1M PHY**. Das ist der Arduino-kompatible Übertragungsweg mit der breitesten Smartphone-Unterstützung.
-- Diese Arduino-Version aktiviert **kein BLE Extended Advertising / Coded PHY**.
+- Beide Sketches verwenden **BLE Legacy Advertising auf 1M PHY**.
+- Nach dem Konfigurationsfenster senden beide zusätzlich **OpenDroneID Wi-Fi Beacon Frames** mit einem Message Pack nach ASTM F3411 (OUI `FA:0B:BC`, Typ `0x0D`).
+- Diese Arduino-Version aktiviert **kein BLE Extended Advertising / Coded PHY und kein Wi-Fi NAN**.
 - Die Betreiber-ID und die interne Gerätekennung bleiben absichtlich leer. Deshalb werden Basic ID und Operator ID nicht als gültige Kennungsnachrichten ausgesendet.
 - Beim M10-Sketch müssen Position, Höhe, eine gültige GGA-Fixqualität, Satellitenzahl und Geoidseparation aktuell und gültig sein. Leere oder nicht numerische Geoidwerte werden verworfen. Geschwindigkeit und Kurs sind optional; wenn sie fehlen oder veraltet sind, werden sie als unbekannt codiert. Datum/Zeit ist ebenfalls optional: Ohne gültige UTC-Zeit wird der Zeitstempel als unbekannt übertragen.
 - Ein erfolgreiches Hochladen bedeutet nur, dass die Firmware auf dem ESP32 gespeichert wurde. Es bestätigt weder die korrekte Funkübertragung noch eine Zertifizierung oder rechtliche Konformität.

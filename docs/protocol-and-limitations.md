@@ -10,17 +10,20 @@ Die Betreiber-ID und interne Gerätekennung bleiben in beiden Sketches absichtli
 
 ## WLAN-Konfiguration
 
-Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `RemoteID-C3-FC` (FC-Version) und `RemoteID-C3-M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.4.1** öffnen.
+Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspot. Die SSIDs sind `Remote ID EU ESP32 FC` (FC-Version) und `Remote ID EU ESP32 M10` (M10-Version). Mit dem Smartphone verbinden und im Browser **http://192.168.0.1** öffnen.
 
 - Ohne verbundenes WLAN-Gerät schaltet sich der Hotspot nach drei Minuten ab.
 - Sobald mindestens ein Gerät verbunden ist, bleibt der Hotspot aktiv.
 - Wird die Verbindung des letzten Geräts getrennt, wird der Hotspot sofort und ohne Nachfrist abgeschaltet.
+- In beiden Fällen (3 Minuten ohne Client oder Trennung des letzten Clients) startet anschließend Wi-Fi Beacon Remote ID; BLE läuft weiter.
 - Das kompakte Webmenü erlaubt das Ändern von Remote-ID und Betreiber-ID sowie das Abschalten der optionalen Systemnachricht. Einstellungen werden im ESP32-NVS gespeichert.
 - GPS, Location und Kennungsnachrichten werden nicht über optionale Schalter deaktiviert. Leere Kennungen bleiben zulässig und werden nicht ausgesendet.
 - Beide bestehenden Firmwarevarianten erzeugen die Systemnachricht aus GPS/Home-Daten; deshalb gibt es diesen Schalter in beiden. FC-spezifische Zusatzdaten, die es im aktuellen Sketch noch nicht gibt, werden nicht vorgetäuscht oder in die M10-Version eingebaut.
 - Das WLAN-Passwort wird ausschließlich oben im jeweiligen Sketch unter `WIFI_AP_PASSWORD` eingestellt. Vor dem ersten Upload unbedingt `AENDERN123` durch ein eigenes Passwort mit mindestens acht Zeichen ersetzen. Das Repository ist öffentlich.
 
-Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfiguration laufen WLAN-AP und BLE zeitgleich; BLE-Verhalten und Empfang können dadurch beeinflusst werden. Nach Abschalten des Hotspots bleibt WLAN aus.
+Nach dem Konfigurationsfenster sendet WLAN Remote ID über standardisierte 802.11-Beacon-Frames. Das Vendor-Specific Information Element verwendet die ASD-STAN OUI `FA:0B:BC`, den Remote-ID-Typ `0x0D` und einen Message-Pack-Kopf `0xF2`, gefolgt von 25-Byte-OpenDroneID-Nachrichten. Die verfügbaren Basic-ID-, Location-, System- und Operator-ID-Nachrichten werden aus denselben Datenfunktionen wie BLE aufgebaut. Der SoftAP sendet auf 2,4 GHz, Kanal 6, mit explizit gesetztem Beacon-Intervall von 100 TU (102,4 ms). Der OpenDroneID-Message-Pack-Inhalt wird mindestens einmal pro Sekunde aktualisiert; der WLAN-Treiber wiederholt den zuletzt gesetzten Vendor-IE in den dazwischenliegenden Beacons. Wi-Fi NAN wird nicht verwendet.
+
+Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während des Konfigurationsfensters laufen WLAN-AP und BLE zeitgleich; danach laufen WLAN-Beacons und BLE zeitgleich. Funkzeit wird koordiniert, nicht unabhängig parallel genutzt. Auswirkungen auf BLE-Intervalle, Paketverluste, Stromverbrauch und Reichweite sind noch nicht am Gerät vermessen.
 
 ## BLE-Transport
 
