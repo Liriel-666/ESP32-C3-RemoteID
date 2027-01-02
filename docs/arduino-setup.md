@@ -109,7 +109,7 @@ Beim Start öffnet der ESP32-C3 einen passwortgeschützten Konfigurations-Hotspo
 
 Nach Ende des Konfigurationsfensters wird der Hotspot abgeschaltet und WLAN wechselt in den Remote-ID-Sendebetrieb. Es wird kein Router und kein Internet benötigt. Der ESP32-C3 sendet standardisierte 802.11-Beacon-Frames mit einem OpenDroneID Message Pack (ASD-STAN OUI `FA:0B:BC`, Typ `0x0D`, Pack-Kopf `0xF2`). Die Beacons enthalten die jeweils verfügbaren 25-Byte-Nachrichten (Basic ID, Location, System, Operator ID) aus denselben Datenfunktionen wie BLE. Leere IDs bzw. ungültige GPS-Daten werden nach denselben Regeln ausgelassen.
 
-Die aktuelle Implementierung sendet auf WLAN-Kanal 6 mit 100-ms-Intervall. WLAN und BLE teilen sich die Funkhardware des ESP32-C3 und werden zeitlich koordiniert. Auswirkungen auf BLE-Intervalle, Paketverluste, Stromverbrauch und tatsächliche Empfangsreichweite müssen noch mit Hardware und einem unabhängigen Wi-Fi-Remote-ID-Empfänger geprüft werden.
+Die aktuelle Implementierung sendet auf 2,4 GHz, WLAN-Kanal 6, mit 100 TU Beacon-Intervall (102,4 ms); der Message-Pack-Inhalt wird mindestens einmal pro Sekunde aktualisiert. WLAN und BLE teilen sich die Funkhardware des ESP32-C3 und werden zeitlich koordiniert. Auswirkungen auf BLE-Intervalle, Paketverluste, Stromverbrauch und tatsächliche Empfangsreichweite müssen noch mit Hardware und einem unabhängigen Wi-Fi-Remote-ID-Empfänger geprüft werden.
 
 ## 7. Wichtige Hinweise zum Betrieb
 
