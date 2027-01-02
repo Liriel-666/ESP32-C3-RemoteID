@@ -181,14 +181,14 @@ uint32_t lastWifiErrorLogMs = 0;
 bool startWifiRemoteId() {
   if (wifiRemoteIdActive) return true;
   WiFi.mode(WIFI_AP);
-  if (!WiFi.softAP("RID-REMOTEID", nullptr, 6, false, 1)) {
+  if (!WiFi.softAP("RID-REMOTEID-00000000", nullptr, 6, false, 1)) {
     Serial.println("WLAN-Remote-ID-Beacon konnte nicht gestartet werden.");
     WiFi.mode(WIFI_OFF);
     return false;
   }
   wifiRemoteIdActive = true;
   lastWifiBeaconMs = 0;
-  Serial.println("WLAN-Remote-ID aktiv (ASTM Beacon, SSID RID-REMOTEID, Kanal 6).");
+  Serial.println("WLAN-Remote-ID aktiv (ASTM Beacon, SSID RID-REMOTEID-00000000, Kanal 6).");
   return true;
 }
 
