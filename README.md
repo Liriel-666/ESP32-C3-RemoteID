@@ -13,7 +13,7 @@ Zwei getrennte ESP32-C3-Prototypen zur experimentellen Erprobung von Direct Remo
 
 ## Auf einen Blick: zwei getrennte Datenwege
 
-Das Diagramm zeigt nur die jeweilige Datenquelle und den Signalweg. Beide Varianten laufen auf einem eigenen ESP32-C3 und verwenden denselben BLE-Übertragungsweg.
+Das Diagramm zeigt nur die jeweilige Datenquelle und den Signalweg. Beide Varianten laufen auf einem eigenen ESP32-C3 und verwenden BLE Legacy Advertising sowie nach Ende des Konfigurationsfensters zusätzlich Wi-Fi Beacon Remote ID.
 
 ```mermaid
 flowchart LR
@@ -25,7 +25,10 @@ flowchart LR
   end
   B --> E["OpenDroneID<br/>BLE Legacy Advertising · 1M PHY"]
   D --> E
-  E --> F["BLE-Empfänger<br/>Smartphone / Scanner"]
+  B --> G["OpenDroneID<br/>Wi-Fi Beacon · ASTM Message Pack"]
+  D --> G
+  E --> F["BLE-Empfänger / Scanner"]
+  G --> H["Wi-Fi-Remote-ID-Empfänger / Scanner"]
 ```
 
 ## Projektstatus und klare Abgrenzung
@@ -42,7 +45,8 @@ flowchart LR
 | Arduino-IDE-Sketch | Vorhanden | Vorhanden |
 | GPS-Datenquelle | MAVLink 2 / `GPS_RAW_INT` | u-blox M10 / NMEA |
 | BLE Legacy Advertising | Implementiert | Implementiert |
-| Konfigurations-Hotspot | Implementiert, mit Captive Portal | Implementiert, mit Captive Portal |
+| Konfigurations-Hotspot | Implementiert, Captive Portal, automatischer Wechsel | Implementiert, Captive Portal, automatischer Wechsel |
+| Wi-Fi Beacon Remote ID | Implementiert, Hardwaretest offen | Implementiert, Hardwaretest offen |
 | Kennungen | Absichtlich leer | Absichtlich leer |
 | OpenDroneID-Status | Aus MAVLink-HEARTBEAT (Armed) abgeleitet | Fest „undeclared“ (keine Armed-Quelle) |
 | Status-LED | Optional, GPIO4 | Optional, GPIO4 |
@@ -102,7 +106,7 @@ Die Vorschau zeigt die gemeinsame Grundansicht mit beiden ID-Feldern und dem Sch
 - Beide bestehenden Firmwarevarianten erzeugen die Systemnachricht aus GPS/Home-Daten; deshalb gibt es diesen Schalter in beiden. FC-spezifische Zusatzdaten, die es im aktuellen Sketch noch nicht gibt, werden nicht vorgetäuscht oder in die M10-Version eingebaut.
 - Das Standard-WLAN-Passwort lautet `Remote ID` (9 Zeichen). Es kann direkt im jeweiligen Webmenü unter **WLAN-Passwort** geändert werden. Ein leeres Passwortfeld lässt das bisherige Passwort unverändert. Ein neu gespeichertes Passwort wird beim nächsten Start des Hotspots aktiv und dauerhaft im ESP32-NVS gespeichert. FC- und M10-Gerät verwalten ihre Passwörter unabhängig voneinander. Das Repository ist öffentlich; ändere das Standardpasswort vor einem produktiven Einsatz.
 
-Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE. Während der Konfiguration laufen WLAN-AP und BLE zeitgleich; BLE-Verhalten und Empfang können dadurch beeinflusst werden. Nach Abschalten des Hotspots bleibt WLAN aus.
+Nach Ende des Konfigurationsfensters schaltet der ESP32-C3 den Hotspot ab und startet Wi-Fi Beacon Remote ID. Die WLAN-Beacons enthalten ein ASTM/OpenDroneID Message Pack (OUI FA:0B:BC, Typ 0x0D) mit denselben verfügbaren 25-Byte-OpenDroneID-Nachrichten wie BLE. BLE läuft währenddessen weiter. Der ESP32-C3 teilt sich die Funkhardware für WLAN und BLE; beide Funkwege werden zeitlich koordiniert und können sich in ihrer Sendeleistung bzw. Paketlatenz beeinflussen. Die WLAN-Beacon-Aussendung nutzt derzeit Kanal 6 und 100-ms-Sendeabstände. Hardware-Empfang und Koexistenz sind noch zu testen.
 
 Beim Verbinden mit dem Hotspot öffnet sich die Konfigurationsseite auf vielen Geräten automatisch (Captive Portal, per DNS-Umleitung auf 192.168.0.1). Falls nicht, http://192.168.0.1 manuell im Browser öffnen.
 
@@ -112,7 +116,7 @@ Beide Firmwarevarianten unterstützen eine optionale externe Status-LED (Blinkmu
 
 ## Funkübertragung
 
-Die Arduino-Version verwendet **BLE Legacy Advertising auf 1M PHY**. Dieser Weg bietet die breiteste Kompatibilität mit Smartphones und üblichen BLE-Scan-Apps. Extended Advertising und Coded PHY sind in dieser Arduino-Version nicht aktiviert.
+Die Arduino-Version verwendet **BLE Legacy Advertising auf 1M PHY** und nach dem Konfigurationsfenster zusätzlich **OpenDroneID Wi-Fi Beacon Transport** (ASTM Vendor IE mit OUI `FA:0B:BC`, Typ `0x0D`, Message-Pack-Header `0xF2`). Extended Advertising, Coded PHY und Wi-Fi NAN sind nicht aktiviert.
 
 Die Reichweite hängt von ESP32-C3-Modul, Antenne, Einbaulage, Sendeleistung, Empfänger und Umgebung ab. Es wird keine bestimmte Reichweite zugesichert.
 
