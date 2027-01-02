@@ -172,9 +172,23 @@ bool startWifiRemoteId() {
     WiFi.mode(WIFI_OFF);
     return false;
   }
+  // ASTM/OpenDroneID Wi-Fi Beacon reference interval: 100 TU (102.4 ms).
+  // ESP-IDF expresses beacon_interval in TU, not milliseconds.
+  wifi_config_t apConfig = {};
+  esp_err_t cfgErr = esp_wifi_get_config(WIFI_IF_AP, &apConfig);
+  if (cfgErr == ESP_OK) {
+    apConfig.ap.beacon_interval = 100;
+    cfgErr = esp_wifi_set_config(WIFI_IF_AP, &apConfig);
+  }
+  if (cfgErr != ESP_OK) {
+    Serial.printf("WLAN-Beaconintervall konnte nicht explizit gesetzt werden: %s\\n", esp_err_to_name(cfgErr));
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_OFF);
+    return false;
+  }
   wifiRemoteIdActive = true;
-  lastWifiBeaconMs = 0;
-  Serial.println("WLAN-Remote-ID aktiv (ASTM Beacon, SSID RID-REMOTEID-00000000, Kanal 6).");
+  lastWifiBeaconMs = millis() - 1000UL; // ersten Message Pack sofort bereitstellen
+  Serial.println("WLAN-Remote-ID aktiv (OpenDroneID Beacon, 2.4 GHz Kanal 6, 100 TU).");
   return true;
 }
 
@@ -187,7 +201,9 @@ void stopWifiRemoteId() {
 }
 
 void serviceWifiRemoteId() {
-  if (!wifiRemoteIdActive || (uint32_t)(millis() - lastWifiBeaconMs) < 150UL) return;
+  // Location-Daten mindestens einmal pro Sekunde aktualisieren. Der AP-Treiber
+  // wiederholt den zuletzt gesetzten Vendor-IE in jedem 100-TU-Beacon (~102.4 ms).
+  if (!wifiRemoteIdActive || (uint32_t)(millis() - lastWifiBeaconMs) < 1000UL) return;
   lastWifiBeaconMs = millis();
 
   uint8_t messages[4][25] = {};
