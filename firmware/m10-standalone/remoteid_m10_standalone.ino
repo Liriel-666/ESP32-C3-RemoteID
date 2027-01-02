@@ -195,7 +195,7 @@ bool startWifiRemoteId() {
     cfgErr = esp_wifi_set_config(WIFI_IF_AP, &apConfig);
   }
   if (cfgErr != ESP_OK) {
-    Serial.printf("WLAN-Beaconintervall konnte nicht explizit gesetzt werden: %s\\n", esp_err_to_name(cfgErr));
+    Serial.printf("WLAN-Beaconintervall konnte nicht explizit gesetzt werden: %s\n", esp_err_to_name(cfgErr));
     WiFi.softAPdisconnect(true);
     WiFi.mode(WIFI_OFF);
     return false;
