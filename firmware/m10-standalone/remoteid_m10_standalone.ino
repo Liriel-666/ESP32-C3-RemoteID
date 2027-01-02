@@ -171,40 +171,37 @@ void handleConfigSave() {
 
 
 // ---- WLAN Remote ID: ASTM F3411 Wi-Fi Beacon ----
-// Sendet dieselben OpenDroneID-Nachrichten wie BLE in einem Beacon-Message-Pack.
-// Kein WLAN-Hotspot, keine Verbindung und kein DHCP-Dienst im Sendebetrieb.
+// Der SoftAP-Beacon traegt ein standardisiertes OpenDroneID Message Pack.
+// Es gibt im Sendebetrieb keine Konfigurationsseite und keinen Internetzugang.
 bool wifiRemoteIdActive = false;
 uint8_t wifiBeaconCounter = 0;
 uint32_t lastWifiBeaconMs = 0;
 uint32_t lastWifiErrorLogMs = 0;
-uint8_t wifiStaMac[6] = {0};
 
 bool startWifiRemoteId() {
   if (wifiRemoteIdActive) return true;
-  WiFi.mode(WIFI_STA);
-  WiFi.disconnect(false, false);
-  WiFi.setSleep(false);
-  esp_err_t err = esp_wifi_set_channel(6, WIFI_SECOND_CHAN_NONE);
-  if (err == ESP_OK) err = esp_wifi_get_mac(WIFI_IF_STA, wifiStaMac);
-  if (err != ESP_OK) {
-    Serial.printf("WLAN-Remote-ID konnte nicht initialisiert werden: %s\\n", esp_err_to_name(err));
+  WiFi.mode(WIFI_AP);
+  if (!WiFi.softAP("RID-REMOTEID", nullptr, 6, false, 1)) {
+    Serial.println("WLAN-Remote-ID-Beacon konnte nicht gestartet werden.");
     WiFi.mode(WIFI_OFF);
     return false;
   }
   wifiRemoteIdActive = true;
   lastWifiBeaconMs = 0;
-  Serial.println("WLAN-Remote-ID aktiv (ASTM Wi-Fi Beacon, Kanal 6).");
+  Serial.println("WLAN-Remote-ID aktiv (ASTM Beacon, SSID RID-REMOTEID, Kanal 6).");
   return true;
 }
 
 void stopWifiRemoteId() {
   if (!wifiRemoteIdActive) return;
+  esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, nullptr);
   wifiRemoteIdActive = false;
+  WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
 }
 
 void serviceWifiRemoteId() {
-  if (!wifiRemoteIdActive || (uint32_t)(millis() - lastWifiBeaconMs) < 100UL) return;
+  if (!wifiRemoteIdActive || (uint32_t)(millis() - lastWifiBeaconMs) < 150UL) return;
   lastWifiBeaconMs = millis();
 
   uint8_t messages[4][25] = {};
@@ -213,44 +210,34 @@ void serviceWifiRemoteId() {
   if (locationUsable()) location(messages[count++]);
   if (haveHome && systemMessageEnabled) systemMsg(messages[count++]);
   if (configuredOperatorId[0] != 0) operatorId(messages[count++]);
-  if (count == 0) return;
+  if (count == 0) {
+    esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, nullptr);
+    return;
+  }
 
-  // 802.11 Beacon: Header, feste Beacon-Felder, SSID, Supported Rates, ASTM Vendor IE.
-  uint8_t frame[192] = {};
-  size_t p = 0;
-  frame[p++] = 0x80; frame[p++] = 0x00; // Management / Beacon
-  frame[p++] = 0x00; frame[p++] = 0x00; // Duration
-  memset(frame + p, 0xFF, 6); p += 6;   // Broadcast DA
-  memcpy(frame + p, wifiStaMac, 6); p += 6; // SA
-  memcpy(frame + p, wifiStaMac, 6); p += 6; // BSSID
-  frame[p++] = 0x00; frame[p++] = 0x00; // Sequence (vom Treiber gesetzt)
-  p += 8;                                // Timestamp
-  frame[p++] = 100; frame[p++] = 0;      // Beacon interval: 100 TU
-  frame[p++] = 0x01; frame[p++] = 0x00;  // Capability: ESS
-  const char ssid[] = "RID-REMOTEID";
-  frame[p++] = 0x00; frame[p++] = sizeof(ssid) - 1;
-  memcpy(frame + p, ssid, sizeof(ssid) - 1); p += sizeof(ssid) - 1;
-  frame[p++] = 0x01; frame[p++] = 0x01; frame[p++] = 0x8C; // Supported rate 6 Mbps
-
-  // Vendor IE: DD | len | FA:0B:BC | 0D | counter | F2 | 19 | count | ODID messages.
+  // Vendor-Specific IE: DD | len | FA:0B:BC | 0D | counter | F2 | 19 | count | ODID messages.
+  uint8_t ie[2 + 8 + 4 * 25] = {};
   const uint8_t ieLen = (uint8_t)(8 + count * 25);
-  frame[p++] = 0xDD;
-  frame[p++] = ieLen;
-  frame[p++] = 0xFA; frame[p++] = 0x0B; frame[p++] = 0xBC;
-  frame[p++] = 0x0D;
-  frame[p++] = wifiBeaconCounter++;
-  frame[p++] = 0xF2; // Message Pack header, version 2
-  frame[p++] = 0x19; // ODID message size: 25 bytes
-  frame[p++] = count;
+  size_t p = 0;
+  ie[p++] = 0xDD;
+  ie[p++] = ieLen;
+  ie[p++] = 0xFA; ie[p++] = 0x0B; ie[p++] = 0xBC; // ASD-STAN OUI
+  ie[p++] = 0x0D; // Direct Remote ID
+  ie[p++] = wifiBeaconCounter++;
+  ie[p++] = 0xF2; // Message Pack header, version 2
+  ie[p++] = 0x19; // ODID message size: 25 bytes
+  ie[p++] = count;
   for (uint8_t i = 0; i < count; ++i) {
-    memcpy(frame + p, messages[i], 25);
+    memcpy(ie + p, messages[i], 25);
     p += 25;
   }
 
-  esp_err_t err = esp_wifi_80211_tx(WIFI_IF_STA, frame, p, true);
+  // Die Vendor-IE-API verlangt vor dem Ersetzen das Entfernen des alten Elements.
+  esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, nullptr);
+  esp_err_t err = esp_wifi_set_vendor_ie(true, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, ie);
   if (err != ESP_OK && (uint32_t)(millis() - lastWifiErrorLogMs) >= 5000UL) {
     lastWifiErrorLogMs = millis();
-    Serial.printf("WLAN-Remote-ID Beacon fehlgeschlagen: %s\\n", esp_err_to_name(err));
+    Serial.printf("WLAN-Remote-ID Vendor-IE fehlgeschlagen: %s\\n", esp_err_to_name(err));
   }
 }
 
