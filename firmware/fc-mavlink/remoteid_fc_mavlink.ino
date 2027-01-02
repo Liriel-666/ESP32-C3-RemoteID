@@ -223,7 +223,7 @@ void serviceWifiRemoteId() {
   esp_err_t err = esp_wifi_set_vendor_ie(true, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, ie);
   if (err != ESP_OK && (uint32_t)(millis() - lastWifiErrorLogMs) >= 5000UL) {
     lastWifiErrorLogMs = millis();
-    Serial.printf("WLAN-Remote-ID Vendor-IE fehlgeschlagen: %s\\n", esp_err_to_name(err));
+    Serial.printf("WLAN-Remote-ID Vendor-IE fehlgeschlagen: %s\n", esp_err_to_name(err));
   }
 }
 
